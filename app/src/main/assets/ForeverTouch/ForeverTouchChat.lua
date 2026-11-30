@@ -823,6 +823,9 @@ function Chat.onMessage(event, ...)
     if thread or history.restrictedUnread then updateUnread() end
 end
 
+-- Set when the launcher's keyboard transport is active; protects WoW chat editors from its packets.
+local guardChatEditor = function() end
+
 local function openChat(captureUnavailable)
     if not enabled then return end
     local getActive = ChatFrameUtil and ChatFrameUtil.GetActiveWindow or ChatEdit_GetActiveWindow
@@ -857,6 +860,7 @@ local function openChat(captureUnavailable)
         parked:Hide()
         return
     end
+    guardChatEditor(entry)
     local points = {}
     for index = 1, entry:GetNumPoints() do points[index] = {entry:GetPoint(index)} end
     input = {frame = entry, points = points, width = entry:GetWidth(), height = entry:GetHeight(),
@@ -912,16 +916,19 @@ if managedKeyboard then
         end)
     end
 
-    transport:SetScript("OnTextChanged", function(self, fromKeyboard)
-        if not fromKeyboard then return end
-        local packet = self:GetText()
-        local layout = packet:match("^h(%d%d%d%d)$")
-        local mode, count, hex = packet:match("^([mc])(%d%d%d)(%x+)$")
+    -- Returns the packet when the text is one complete launcher packet. Control characters that a modifier
+    -- shortcut can leave behind are ignored.
+    local function readPacket(text)
+        local packet = (text or ""):gsub("%c", "")
+        if packet:match("^h%d%d%d%d$") then return packet end
+        local count, hex = packet:match("^[mc](%d%d%d)(%x+)$")
         count = tonumber(count)
-        if not layout and not (count and count >= 1 and count <= 255 and #hex == count * 2) then return end
-        self:SetText("")
-        self:ClearFocus()
+        if count and count >= 1 and count <= 255 and #hex == count * 2 then return packet end
+    end
+
+    local function deliver(packet)
         if not enabled then return end
+        local layout = packet:match("^h(%d%d%d%d)$")
         if layout then
             if not fullscreen then return end
             local bottom = math.min(1000, tonumber(layout)) / 1000
@@ -932,6 +939,7 @@ if managedKeyboard then
             return
         end
 
+        local mode, hex = packet:match("^([mc])%d%d%d(%x+)$")
         if mode ~= (fullscreen and "m" or "c") then return end
 
         local body = hex:gsub("%x%x", function(byte) return string.char(tonumber(byte, 16)) end)
@@ -945,7 +953,46 @@ if managedKeyboard then
         else
             entry:ClearFocus()
         end
+    end
+
+    transport:SetScript("OnTextChanged", function(self, fromKeyboard)
+        if not fromKeyboard then return end
+        local packet = readPacket(self:GetText())
+        if not packet then return end
+        self:SetText("")
+        self:ClearFocus()
+        deliver(packet)
     end)
+
+    -- A WoW chat editor that already has focus receives the launcher's Ctrl+Shift+U instead of the key binding,
+    -- for example after a tap on its Say line. Hand the shortcut to the transport, and send a packet that was
+    -- typed into the chat editor anyway instead of leaving its digits in the editor.
+    local guarded = {}
+    guardChatEditor = function(entry)
+        if type(entry) ~= "table" or guarded[entry] or entry == transport or not entry.HookScript
+                or (entry.IsForbidden and entry:IsForbidden()) then
+            return
+        end
+        guarded[entry] = true
+        entry:HookScript("OnKeyDown", function(_, key)
+            if key == "U" and IsControlKeyDown and IsControlKeyDown() and IsShiftKeyDown and IsShiftKeyDown() then
+                Chat.beginNativeTransfer()
+            end
+        end)
+        entry:HookScript("OnTextChanged", function(self, fromKeyboard)
+            if not fromKeyboard then return end
+            local packet = readPacket(self:GetText())
+            if not packet then return end
+            self:SetText("")
+            deliver(packet)
+        end)
+    end
+    for index = 1, NUM_CHAT_WINDOWS or 10 do guardChatEditor(_G["ChatFrame" .. index .. "EditBox"]) end
+    if ChatFrameUtil and ChatFrameUtil.ActivateChat and hooksecurefunc then
+        hooksecurefunc(ChatFrameUtil, "ActivateChat", function(entry) guardChatEditor(entry) end)
+    elseif ChatEdit_ActivateChat and hooksecurefunc then
+        hooksecurefunc("ChatEdit_ActivateChat", function(entry) guardChatEditor(entry) end)
+    end
 end
 
 local reader = CreateFrame("Frame")

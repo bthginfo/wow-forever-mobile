@@ -1263,6 +1263,33 @@ local compactGreeting = " Grüße im kleinen Chat! "
 inputPacket("c" .. messagePacket(compactGreeting):sub(2))
 assert(#delivered == 4 and delivered[4].text == compactGreeting and delivered[4].kind == "GUILD",
     "the compact composer preserves Unicode and the selected channel")
+
+-- A WoW chat editor that already has focus, for example after a tap on its Say line, receives the launcher's
+-- Ctrl+Shift+U instead of the key binding. The shortcut still opens the transport, and a packet that was typed
+-- into the editor anyway is sent rather than left there as digits.
+IsControlKeyDown, IsShiftKeyDown = function() return true end, function() return true end
+bridge:ClearFocus()
+ChatFrame_OpenChat()
+sendingBox.scripts.OnKeyDown(sendingBox, "U")
+assert(bridge:IsShown() and bridge:HasFocus(), "Ctrl+Shift+U in a focused chat editor opens the transport")
+bridge:ClearFocus()
+ChatFrame_OpenChat()
+local typedIntoEditor = "c" .. messagePacket("Hallo aus dem Editor"):sub(2)
+hardwareEvent = true
+for i = 1, #typedIntoEditor do
+    sendingBox:SetText(typedIntoEditor:sub(1, i))
+    sendingBox.scripts.OnTextChanged(sendingBox, true)
+end
+hardwareEvent = false
+assert(#delivered == 5 and delivered[5].text == "Hallo aus dem Editor" and delivered[5].kind == "GUILD",
+    "a packet typed into a focused chat editor is sent instead of staying in the editor")
+assert(not sendingBox:HasFocus())
+sendingBox:SetFocus()
+sendingBox:SetText("c0041")
+sendingBox.scripts.OnTextChanged(sendingBox, true)
+assert(sendingBox:GetText() == "c0041" and #delivered == 5, "ordinary chat text stays in the editor")
+sendingBox:ClearFocus()
+IsControlKeyDown, IsShiftKeyDown = nil, nil
 IsInGuild = function() return false end
 ChatFrame_OpenChat, ChatEdit_GetActiveWindow = nil, nil
 C_Timer.After = after
