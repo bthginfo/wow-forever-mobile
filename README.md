@@ -1,17 +1,19 @@
 # WoW Forever Mobile
 
-## Android downloads · .34
+## Android downloads · .35
 
 | APK | Devices |
 | --- | --- |
-| [Standard .34](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.34/WoW-Forever-Mobile-2.4.4-mobile.34-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
-| [Pixel .34](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.34/WoW-Forever-Mobile-2.4.4-mobile.34-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
+| [Standard .35](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.35/WoW-Forever-Mobile-2.4.4-mobile.35-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
+| [Pixel .35](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.35/WoW-Forever-Mobile-2.4.4-mobile.35-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
 
-**Android 10+ · ARM64** · [.34 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.34) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.34/SHA256SUMS)
+**Android 10+ · ARM64** · [.35 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.35) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.35/SHA256SUMS)
 
-**New in .34.** Longer battery life: the frame limiter no longer keeps a CPU core awake, the display runs at the game's 60 FPS instead of 120 Hz, and the game drops to 10 FPS while the app is in the background. The movement stick now starts anywhere in the lower-left corner and follows your thumb. Jump, Target and Interact respond on touch with haptic feedback, and you can hold Jump to swim or fly upward. .34 also includes the built-in keyboard and the fullscreen chat composer from the .32 and .33 previews.
+**New in .35.** Chat messages reach WoW again when its own chat line has focus, for example after a tap on the Say line. Before, the message appeared there as digits and letters and **Send** had no effect. Update over .34.
 
-**Coming from .26–.33?** .34 installs as a separate app next to your current launcher because it uses a new signing key. Select your existing WoW folder during setup. Your skill arcs, chat size and WoW settings are stored there. [Move to .34](#move-to-34)
+**Since .34.** Longer battery life: the frame limiter no longer keeps a CPU core awake, the display runs at the game's 60 FPS instead of 120 Hz, and the game drops to 10 FPS while the app is in the background. The movement stick now starts anywhere in the lower-left corner and follows your thumb. Jump, Target and Interact respond on touch with haptic feedback, and you can hold Jump to swim or fly upward. .34 also includes the built-in keyboard and the fullscreen chat composer from the .32 and .33 previews.
+
+**Coming from .26–.33?** .34 and later install as a separate app next to your current launcher because they use a new signing key. Select your existing WoW folder during setup. Your skill arcs, chat size and WoW settings are stored there. [Move to the new release line](#move-to-the-new-release-line)
 
 An Android launcher and touch interface for Blizzard’s Windows ARM64 WoW Forever client. The launcher runs the client on the phone using Wine/Proton. It includes a browser-based Battle.net login, Android keyboard and clipboard controls, and a configurable in-game touch HUD.
 
@@ -56,16 +58,16 @@ WoW Forever/
 
 The launcher downloads the matching `_forever_/Wow-ARM64.exe` from Blizzard when needed. A fresh setup downloads the ARM64 client and archive indexes first. WoW caches additional zones and assets as you play.
 
-### Move to .34
+### Move to the new release line
 
-.34 starts a new release line with its own app IDs and signing key. Android therefore installs it next to .26–.33 instead of replacing them. Later updates in this line install over .34.
+.34 started a new release line with its own app IDs and signing key. Android therefore installs it next to .26–.33 instead of replacing them. Later updates in this line, such as .35, install over .34.
 
 1. Close the running game in the old launcher.
-2. Install the matching .34 APK and open **WoW Forever Mobile** (or **WoW Forever Mobile Pixel**). Choose your language and allow **All files access**.
+2. Install the matching APK from this page and open **WoW Forever Mobile** (or **WoW Forever Mobile Pixel**). Choose your language and allow **All files access**.
 3. Tap **Find existing game files** and select your WoW folder, by default `/storage/emulated/0/WoW Forever/`. The folder holds `_forever_/WTF` with your WoW settings, skill arcs and chat size.
 4. Check **Region** and **Resolution** and start the game. The first start prepares the Wine runtime again. Battle.net may ask you to confirm the sign-in once because the new app counts as a new device.
 5. Move your on-screen controls again if you had changed their positions. The old launcher kept them in its own app data.
-6. Once .34 works, uninstall the old launcher in **Settings → Apps**. The older app shows version .26–.33 under **App info**. Uninstalling it leaves your WoW folder in place.
+6. Once the new app works, uninstall the old launcher in **Settings → Apps**. The older app shows version .26–.33 under **App info**. Uninstalling it leaves your WoW folder in place.
 
 Keep only one launcher running while it uses the WoW folder.
 
@@ -162,7 +164,7 @@ Fullscreen is on by default. Open **More controls** in the game toolbar to enter
 
 ## Build from source
 
-The release tag contains the source for both .34 APKs. [Source for .34](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.34)
+The release tag contains the source for both .35 APKs. [Source for .35](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.35)
 
 Use JDK 17, Android SDK Platform 36, build-tools 35.0.0, and NDK 27.3.13750724. Point `local.properties` at your Android SDK. For a fresh checkout, build the ARM64 Wine login helper into `app/src/main/assets/wow-session-bridge.exe`. [Helper build and test instructions](tools/wow-session-bridge/README.md)
 
