@@ -1,15 +1,17 @@
 # WoW Forever Mobile
 
-## Android downloads · .38
+## Android downloads · .39
 
 | APK | Devices |
 | --- | --- |
-| [Standard .38](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.38/WoW-Forever-Mobile-2.4.4-mobile.38-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
-| [Pixel .38](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.38/WoW-Forever-Mobile-2.4.4-mobile.38-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
+| [Standard .39](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.39/WoW-Forever-Mobile-2.4.4-mobile.39-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
+| [Pixel .39](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.39/WoW-Forever-Mobile-2.4.4-mobile.39-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
 
-**Android 10+ · ARM64** · [.38 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.38) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.38/SHA256SUMS)
+**Android 10+ · ARM64** · [.39 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.39) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.39/SHA256SUMS)
 
-**New in .38.** **Done** in the skill editor closes the editor and the colored transfer strip instead of opening the Friends list. The slot picker has a **Mounts** tab with your collected mounts, including class mounts such as Summon Warhorse. Update over .34–.37.
+**New in .39.** A mount in a skill arc now summons it, like the Mount Journal's Summon button. Tap it again while mounted to dismount. Update over .34–.38.
+
+**.38** **Done** in the skill editor closes the editor instead of opening the Friends list, and the slot picker has a **Mounts** tab with your collected mounts, including class mounts such as Summon Warhorse.
 
 **.37** **Done** always closes the skill editor, even when the launcher can't read the new layout.
 
@@ -134,7 +136,7 @@ Tap **Done** or use Android Back to save your arc edits and close the editor. Th
 
 The launcher stores character layouts under `_forever_/WTF/.forever-touch` and restores the saved arcs on the next launch. It can also recover layouts written by earlier versions.
 
-To bind a learned entry such as Smelting or Fishing, open **More controls → Edit skills**, tap **+** and choose **Professions** in the slot picker. Mounts, including class mounts such as Summon Warhorse, are under **Mounts**.
+To bind a learned entry such as Smelting or Fishing, open **More controls → Edit skills**, tap **+** and choose **Professions** in the slot picker. Mounts, including class mounts such as Summon Warhorse, are under **Mounts**. A mount slot summons the mount and dismounts when you tap it while mounted.
 
 ### Mobile chat
 
@@ -171,7 +173,7 @@ Fullscreen is on by default. Open **More controls** in the game toolbar to enter
 
 ## Build from source
 
-The release tag contains the source for both .38 APKs. [Source for .38](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.38)
+The release tag contains the source for both .39 APKs. [Source for .39](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.39)
 
 Use JDK 17, Android SDK Platform 36, build-tools 35.0.0, and NDK 27.3.13750724. Point `local.properties` at your Android SDK. For a fresh checkout, build the ARM64 Wine login helper into `app/src/main/assets/wow-session-bridge.exe`. [Helper build and test instructions](tools/wow-session-bridge/README.md)
 
