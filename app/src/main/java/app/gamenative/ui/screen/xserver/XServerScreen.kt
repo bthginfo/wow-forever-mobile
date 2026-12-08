@@ -23,6 +23,7 @@ import android.hardware.input.InputManager
 import android.view.InputDevice
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import app.gamenative.BuildConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -244,6 +245,11 @@ private fun initialFpsLimiterEnabled(container: Container): Boolean =
 private fun initialFpsLimiterTarget(container: Container): Int =
     parsePositiveFpsLimit(container.getExtra(FPS_LIMITER_TARGET_EXTRA))
         ?: DEFAULT_FPS_LIMITER_TARGET_HZ
+
+/** Shows a startup step on the boot splash, which otherwise reads "Starting World of Warcraft" until the window maps. */
+private fun showBootStep(context: Context, @StringRes step: Int) {
+    PluviaApp.events.emit(AndroidEvent.SetBootingSplashText(context.getString(step)))
+}
 
 private fun detectMaxRefreshRateHz(context: Context, attachedView: View?): Int {
     val display = attachedView?.display
@@ -2296,6 +2302,7 @@ internal fun XServerScreen(
                             Timber.i("Doing things once")
                             val envVars = EnvVars()
 
+                            showBootStep(context, R.string.mobile_boot_preparing_wine)
                             runBlocking {
                                 setupWineSystemFiles(
                                     context,
@@ -2312,6 +2319,7 @@ internal fun XServerScreen(
                             // After the prefix setup above, which can re-extract a stock system.reg.
                             WowMachineIdentity.load(context).applyTo(File(container.rootDir, ".wine"))
 
+                            showBootStep(context, R.string.mobile_boot_preparing_graphics)
                             runBlocking {
                                 extractGraphicsDriverFiles(
                                     context,
@@ -2355,7 +2363,8 @@ internal fun XServerScreen(
                                     Timber.d("Game paused after environment setup while app was backgrounded")
                                 }
                             }
-                        } catch (e: Exception) {
+                        } catch (e: Throwable) {
+                            // Errors too: an uncaught one would end this thread and leave the boot splash up forever.
                             BattleNetBrowserLogin.cancel(preserveFailure = true)
                             Timber.e(e, "Error during wine setup operations")
                             try {
@@ -2364,7 +2373,7 @@ internal fun XServerScreen(
                                 Timber.e(cleanupEx, "Error cleaning up environment after setup failure")
                             }
                             PluviaApp.xEnvironment = null
-                            onGameLaunchError?.invoke("Failed to setup wine: ${e.message}")
+                            onGameLaunchError?.invoke("Failed to setup wine: ${e.message ?: e.javaClass.simpleName}")
                         } finally {
                             setupExecutor.shutdown()
                         }

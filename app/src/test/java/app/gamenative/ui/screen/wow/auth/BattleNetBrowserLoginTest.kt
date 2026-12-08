@@ -218,4 +218,18 @@ class BattleNetBrowserLoginTest {
         }
         assertFalse("Cancelled browser login still accepts connections", connected)
     }
+
+    @Test
+    fun bootSplashFollowsSignInAndWaitsForTheGameWindowAfterTheHandoff() {
+        assertEquals(
+            app.gamenative.R.string.mobile_browser_starting,
+            BattleNetBrowserLogin.bootSplashText(app.gamenative.R.string.mobile_browser_starting),
+        )
+        assertEquals(
+            app.gamenative.R.string.mobile_boot_waiting_window,
+            BattleNetBrowserLogin.bootSplashText(app.gamenative.R.string.mobile_browser_handed_off),
+        )
+        assertEquals(null, BattleNetBrowserLogin.bootSplashText(app.gamenative.R.string.mobile_browser_failed))
+        assertEquals(null, BattleNetBrowserLogin.bootSplashText(app.gamenative.R.string.mobile_browser_cancelled))
+    }
 }

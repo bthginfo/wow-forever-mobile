@@ -64,6 +64,7 @@ import app.gamenative.ui.enums.Orientation
 import app.gamenative.ui.model.MainViewModel
 import app.gamenative.ui.screen.PluviaScreen
 import app.gamenative.ui.screen.wow.WoWForeverScreen
+import app.gamenative.ui.screen.wow.MobileDiagnosticsDialog
 import app.gamenative.ui.screen.wow.auth.BattleNetBrowserLogin
 import app.gamenative.ui.screen.wow.auth.BattleNetBrowserLoginHost
 import app.gamenative.ui.screen.xserver.XServerScreen
@@ -76,6 +77,7 @@ import java.security.SecureRandom
 import java.util.Locale
 import java.util.Date
 import java.util.EnumSet
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.Json
@@ -86,6 +88,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 private const val SNACKBAR_SHOW_TIMEOUT_MS = 15_000L
+private const val BOOT_STEP_SLOW_MS = 60_000L
 
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -256,16 +259,34 @@ fun PluviaMain(
                 message = msgDialogState.message,
             )
 
+            // A step that shows for a minute offers the startup report instead of an endless splash.
+            var bootSlow by remember { mutableStateOf(false) }
+            var showBootDetails by remember { mutableStateOf(false) }
+            LaunchedEffect(state.showBootingSplash, state.bootingSplashText) {
+                bootSlow = false
+                if (!state.showBootingSplash) {
+                    showBootDetails = false
+                    return@LaunchedEffect
+                }
+                delay(BOOT_STEP_SLOW_MS)
+                bootSlow = true
+            }
             Box(modifier = Modifier.zIndex(10f)) {
                 BootingSplash(
                     visible = state.showBootingSplash,
                     text = state.bootingSplashText,
+                    slow = bootSlow,
+                    onDetails = { showBootDetails = true },
                     onAbort = {
                         BattleNetBrowserLogin.cancel()
                         viewModel.setLoadingDialogVisible(false)
                         viewModel.abortBoot()
                     },
                 )
+            }
+
+            if (showBootDetails && state.showBootingSplash) {
+                MobileDiagnosticsDialog(onDismiss = { showBootDetails = false })
             }
 
             val startDestination = PluviaScreen.WoWLauncher.route

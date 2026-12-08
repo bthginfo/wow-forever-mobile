@@ -230,7 +230,16 @@ internal object BattleNetBrowserLogin {
     private fun publish(attempt: Attempt, state: Ui, @StringRes step: Int) {
         if (active !== attempt || attempt.cancelled) return
         MobileLaunchDiagnostics.browserStep(step)
+        bootSplashText(step)?.let { PluviaApp.events.emit(AndroidEvent.SetBootingSplashText(attempt.resources.getString(it))) }
         updateUi(state)
+    }
+
+    /** The boot splash follows sign-in, so a wait after the handoff reads as waiting for WoW rather than starting. */
+    @StringRes
+    internal fun bootSplashText(@StringRes step: Int): Int? = when (step) {
+        R.string.mobile_browser_failed, R.string.mobile_browser_cancelled -> null
+        R.string.mobile_browser_handed_off -> R.string.mobile_boot_waiting_window
+        else -> step
     }
 
     // All callers hold the coordinator lock. Only switching attempts or completing one releases the page.

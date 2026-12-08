@@ -1,15 +1,17 @@
 # WoW Forever Mobile
 
-## Android downloads · .35
+## Android downloads · .36
 
 | APK | Devices |
 | --- | --- |
-| [Standard .35](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.35/WoW-Forever-Mobile-2.4.4-mobile.35-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
-| [Pixel .35](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.35/WoW-Forever-Mobile-2.4.4-mobile.35-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
+| [Standard .36](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.36/WoW-Forever-Mobile-2.4.4-mobile.36-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
+| [Pixel .36](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.36/WoW-Forever-Mobile-2.4.4-mobile.36-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
 
-**Android 10+ · ARM64** · [.35 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.35) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.35/SHA256SUMS)
+**Android 10+ · ARM64** · [.36 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.36) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.36/SHA256SUMS)
 
-**New in .35.** Chat messages reach WoW again when its own chat line has focus, for example after a tap on the Say line. Before, the message appeared there as digits and letters and **Send** had no effect. Update over .34.
+**New in .36.** The startup screen shows each step: Wine, graphics, Battle.net sign-in, and the wait for the WoW window. If a step takes more than a minute, **Startup details** shows where the start stopped, and **Copy** shares the report. A setup error now returns to the launcher with a message instead of leaving the startup screen up. Update over .34 or .35.
+
+**.35** fixed chat messages that appeared as digits in WoW's Say line.
 
 **Since .34.** Longer battery life: the frame limiter no longer keeps a CPU core awake, the display runs at the game's 60 FPS instead of 120 Hz, and the game drops to 10 FPS while the app is in the background. The movement stick now starts anywhere in the lower-left corner and follows your thumb. Jump, Target and Interact respond on touch with haptic feedback, and you can hold Jump to swim or fly upward. .34 also includes the built-in keyboard and the fullscreen chat composer from the .32 and .33 previews.
 
@@ -160,11 +162,12 @@ Fullscreen is on by default. Open **More controls** in the game toolbar to enter
 - **Stuck on Connecting.** When the browser has handed off the session and WoW has recorded no response for about 35 seconds, open **Check connection** to view the last step or restart browser sign-in. Android devices with very long uptime can also hit a Wine timing issue. In that case, restart the phone and open the game again.
 - **Client files missing or out of date.** Check the selected **Region** and game folder, then use **Check game files** or install the offered client update. The launcher verifies client downloads against Blizzard’s manifests.
 - **Moving from version .13.** Install **WoW Forever Mobile** .15 alongside the older **WoW Forever Touch** app, grant storage access and select your existing game folder. The new app prepares its own Wine runtime on first launch.
+- **The startup screen doesn't finish.** After a minute on one step, tap **Startup details** on the startup screen and use **Copy** to share the report. If the phone has run for several days, restart it and try again.
 - **Performance varies by device.** Use a lower **Resolution** in the launcher when testing on a new GPU or when the frame rate drops. The first visit to a zone can take longer while the game downloads assets.
 
 ## Build from source
 
-The release tag contains the source for both .35 APKs. [Source for .35](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.35)
+The release tag contains the source for both .36 APKs. [Source for .36](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.36)
 
 Use JDK 17, Android SDK Platform 36, build-tools 35.0.0, and NDK 27.3.13750724. Point `local.properties` at your Android SDK. For a fresh checkout, build the ARM64 Wine login helper into `app/src/main/assets/wow-session-bridge.exe`. [Helper build and test instructions](tools/wow-session-bridge/README.md)
 

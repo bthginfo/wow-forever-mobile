@@ -61,7 +61,12 @@
     <string name="mobile_launcher_connecting_cdn">Contacting Blizzard…</string>
     <string name="mobile_launcher_install_failed">Installation failed</string>
     <string name="mobile_launcher_update_failed">Update failed</string>
-    <string name="mobile_launcher_boot_shortcut">Press Start + Select + L2 + R2 to return to the launcher</string>
+    <string name="mobile_launcher_boot_shortcut">Use the arrow at the top left or Start + Select + L2 + R2 to return to the launcher</string>
+    <string name="mobile_boot_preparing_wine">Preparing the Wine environment…</string>
+    <string name="mobile_boot_preparing_graphics">Preparing graphics…</string>
+    <string name="mobile_boot_waiting_window">Signed in. Waiting for the WoW window…</string>
+    <string name="mobile_boot_slow">This is taking longer than usual. Startup details shows the last step, and Copy shares it.</string>
+    <string name="mobile_boot_details">Startup details</string>
     <string name="mobile_launcher_wine_container">Preparing the Wine container…</string>
     <string name="mobile_launcher_runtime_download">Downloading the Android runtime for first launch…</string>
     <string name="mobile_launcher_runtime_download_progress">Downloading Android runtime · %1$d%%</string>

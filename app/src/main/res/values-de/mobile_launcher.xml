@@ -60,7 +60,12 @@
     <string name="mobile_launcher_connecting_cdn">Verbindung zu Blizzard wird aufgebaut …</string>
     <string name="mobile_launcher_install_failed">Installation fehlgeschlagen</string>
     <string name="mobile_launcher_update_failed">Update fehlgeschlagen</string>
-    <string name="mobile_launcher_boot_shortcut">Mit Start + Select + L2 + R2 kommst du zurück zum Launcher</string>
+    <string name="mobile_launcher_boot_shortcut">Mit dem Pfeil oben links oder Start + Select + L2 + R2 kommst du zurück zum Launcher</string>
+    <string name="mobile_boot_preparing_wine">Wine-Umgebung wird vorbereitet …</string>
+    <string name="mobile_boot_preparing_graphics">Grafik wird vorbereitet …</string>
+    <string name="mobile_boot_waiting_window">Angemeldet. Warte auf das WoW-Fenster …</string>
+    <string name="mobile_boot_slow">Das dauert länger als üblich. Unter Startdetails siehst du den letzten Schritt und kannst ihn kopieren.</string>
+    <string name="mobile_boot_details">Startdetails</string>
     <string name="mobile_launcher_wine_container">Wine-Container wird vorbereitet …</string>
     <string name="mobile_launcher_runtime_download">Android-Laufzeit für den ersten Start wird geladen …</string>
     <string name="mobile_launcher_runtime_download_progress">Android-Laufzeit wird geladen · %1$d%%</string>
