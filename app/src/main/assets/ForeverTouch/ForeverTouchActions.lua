@@ -148,17 +148,59 @@ function Actions.name(binding, records)
     if kind == "macro" and GetMacroInfo then return GetMacroInfo(id) end
 end
 
+-- The Mount Journal entry for a mount's spell. Casting a journal mount's spell ID doesn't summon it reliably, so
+-- arc buttons summon mounts the way the journal's own Summon button does.
+local function journalMount(spellID)
+    local journal = C_MountJournal
+    if not validID(spellID) or not journal then return nil end
+    if journal.GetMountFromSpell then
+        local mountID = journal.GetMountFromSpell(spellID)
+        if validID(mountID) then return mountID end
+    end
+    if not journal.GetMountIDs or not journal.GetMountInfoByID then return nil end
+    for _, mountID in ipairs(journal.GetMountIDs() or {}) do
+        local _, mountSpell = journal.GetMountInfoByID(mountID)
+        if not isSecret(mountSpell) and mountSpell == spellID then return mountID end
+    end
+end
+
+local function summonMount(button)
+    local mountID = button.foreverTouchMount
+    local journal = C_MountJournal
+    if not mountID or not journal then return end
+    -- The same slot dismounts, like pressing a mount on the action bar again.
+    if IsMounted and IsMounted() and Dismount then
+        Dismount()
+    elseif journal.SummonByID then
+        journal.SummonByID(mountID)
+    end
+end
+
 function Actions.bind(button, binding, records)
     local kind = binding and binding.kind
     local record = kind == "desktop" and records[binding.key]
     local slot = record and record.slot or nil
     local spellID = kind == "spell" and binding.id or nil
+    local mountID = spellID and journalMount(spellID) or nil
     local itemName = kind == "item" and ("item:" .. binding.id) or nil
-    local actionType = slot and "action" or spellID and "spell" or itemName and "item" or nil
+    local actionType
+    if slot then
+        actionType = "action"
+    elseif spellID and not mountID then
+        actionType = "spell"
+    elseif itemName then
+        actionType = "item"
+    end
     button.binding = binding
+    button.foreverTouchMount = mountID
+    if mountID and not button.foreverTouchMountHook then
+        -- Arc buttons click on release only, so this runs once per tap.
+        button.foreverTouchMountHook = true
+        button:HookScript("PostClick", summonMount)
+    end
     button:SetAttribute("type", actionType)
     button:SetAttribute("action", slot)
-    button:SetAttribute("spell", spellID)
+    button:SetAttribute("spell", not mountID and spellID or nil)
     button:SetAttribute("item", itemName)
 end
 
@@ -228,6 +270,9 @@ function Actions.refresh(button, records, updateIcon, updateCooldown)
     if slot then
         if getCount then count = getCount(slot) end
         if isUsable then usable, noPower = isUsable(slot) end
+    elseif button.foreverTouchMount then
+        local journal = C_MountJournal
+        if journal and journal.GetMountInfoByID then usable = select(5, journal.GetMountInfoByID(button.foreverTouchMount)) end
     elseif binding.kind == "spell" then
         if spell.IsSpellUsable then usable, noPower = spell.IsSpellUsable(binding.id) end
     elseif binding.kind == "item" then

@@ -1019,6 +1019,30 @@ assert(control("Summon Warhorse").parent:IsShown() and not control("Mounts").ena
     "replacing a mount returns to the Mounts tab")
 C_MountJournal = nil
 
+-- A mount slot summons through the Mount Journal, like the journal's Summon button, and dismounts when mounted.
+local summoned, dismounts, mounted = {}, 0, false
+C_MountJournal = {
+    GetMountFromSpell = function(spellID) if spellID == 13819 then return 41 end end,
+    GetMountInfoByID = function(id)
+        if id == 41 then return "Summon Warhorse", 13819, 132261, false, true, 0, false, false, nil, false, true end
+    end,
+    SummonByID = function(id) summoned[#summoned + 1] = id end,
+}
+IsMounted = function() return mounted end
+Dismount = function() dismounts = dismounts + 1 end
+login(first, {mobileSlots = {left = {{kind = "spell", id = 13819}}, right = {{kind = "spell", id = 201}}}})
+local mountSlot = frames.ForeverTouchLeftAction1
+assert(mountSlot.attributes.type == nil and mountSlot.attributes.spell == nil,
+    "a mount slot doesn't cast the mount's spell ID")
+assert(frames.ForeverTouchRightAction1.attributes.type == "spell" and frames.ForeverTouchRightAction1.attributes.spell == 201,
+    "other spells still cast through the secure button")
+mountSlot.scripts.PostClick(mountSlot, "LeftButton", false)
+assert(#summoned == 1 and summoned[1] == 41 and dismounts == 0, "the tap summons the journal mount")
+mounted = true
+mountSlot.scripts.PostClick(mountSlot, "LeftButton", false)
+assert(#summoned == 1 and dismounts == 1, "the same slot dismounts")
+C_MountJournal, IsMounted, Dismount = nil, nil, nil
+
 -- Repeated usable events can affect tint without changing any timers.
 local profile = {mobileSlots = {left = {{kind = "spell", id = 201}}, right = {{kind = "item", id = 501}}}}
 local refreshed = login(first, profile)
