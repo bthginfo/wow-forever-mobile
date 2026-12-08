@@ -47,6 +47,8 @@ function addon.createSlotPicker(parent)
             empty = german and "Keine aktiven Zauber im Zauberbuch." or "No active spells in your spellbook." },
         { kind = "profession", label = german and "Berufe" or "Professions", choices = Actions.professionChoices,
             empty = german and "Keine aktiven Berufsaktionen gelernt." or "No learned profession actions." },
+        { kind = "mount", label = german and "Reittiere" or "Mounts", choices = Actions.mountChoices,
+            empty = german and "Noch keine Reittiere gesammelt." or "No collected mounts yet." },
         { kind = "item", label = german and "Taschen" or "Bags", choices = Actions.itemChoices,
             empty = german and "Keine benutzbaren Gegenstände in den Taschen." or "No usable items in your bags." },
     }
@@ -98,7 +100,7 @@ function addon.createSlotPicker(parent)
     end
 
     for index, category in ipairs(categories) do
-        category.button = control(category.label, 138, 16 + (index - 1) * 146, 51, function()
+        category.button = control(category.label, 104, 16 + (index - 1) * 112, 51, function()
             showCategory(category.kind)
         end)
     end
@@ -137,7 +139,8 @@ function addon.createSlotPicker(parent)
         local kind = initialKind or currentKind
         local found = showCategory(kind, true)
         if assigned and assigned.kind == "spell" and kind == "spell" and not found then
-            showCategory("profession", true, true)
+            -- A spell that isn't in the spellbook can be a profession action or a mount.
+            if not showCategory("profession", true, true) then showCategory("mount", true, true) end
         end
         self:Show()
     end

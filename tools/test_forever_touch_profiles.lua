@@ -262,6 +262,15 @@ local function click(name)
     hardwareEvent = false
 end
 
+-- Presses a key the way the launcher does: through the override bindings, where a later binding can replace an
+-- earlier one for the same key.
+local function press(key)
+    local action = bindings[key]
+    local name = type(action) == "string" and action:match("^ForeverTouch(.+)$")
+    assert(name, key .. " runs " .. tostring(action) .. " instead of a Forever Touch button")
+    click(name)
+end
+
 local function control(text)
     for _, frame in ipairs(frames) do
         if frame.text == text then return frame end
@@ -985,6 +994,31 @@ picker:Open(function() end, "spell", {kind = "spell", id = 301})
 assert(control("Smelting").parent.binding.id == 301 and not control("Professions").enabled,
     "replacing a profession spell returns to learned profession actions")
 
+-- Class mounts such as Summon Warhorse are in the Mount Journal, not the spellbook.
+local mounts = {
+    [1] = { "Summon Warhorse", 13819, 132261, false, true, 0, false, false, nil, false, true },
+    [2] = { "Swift Razzashi Raptor", 24242, 132253, false, true, 0, false, false, nil, false, false },
+    [3] = { "Horde-only Wolf", 580, 132224, false, false, 0, false, true, 0, true, true },
+    [4] = { "Black Stallion", 470, 132261, false, true, 0, false, false, nil, false, true },
+    [5] = { "Summon Warhorse", 13819, 132261, false, true, 0, false, false, nil, false, true },
+}
+C_MountJournal = {
+    GetMountIDs = function() return { 1, 2, 3, 4, 5 } end,
+    GetMountInfoByID = function(id) return table.unpack(mounts[id], 1, 11) end,
+}
+local mountChoices = addon.actions.mountChoices()
+assert(#mountChoices == 2 and mountChoices[1].name == "Black Stallion" and mountChoices[2].id == 13819
+    and mountChoices[2].kind == "spell" and mountChoices[2].icon == 132261,
+    "the mount list offers collected mounts for this character once, as spells")
+local mountsTab = control("Mounts")
+mountsTab.scripts.OnClick(mountsTab)
+assert(control("Summon Warhorse").parent.binding.id == 13819 and not mountsTab.enabled,
+    "the picker's Mounts tab offers Summon Warhorse")
+picker:Open(function() end, "spell", {kind = "spell", id = 13819})
+assert(control("Summon Warhorse").parent:IsShown() and not control("Mounts").enabled,
+    "replacing a mount returns to the Mounts tab")
+C_MountJournal = nil
+
 -- Repeated usable events can affect tint without changing any timers.
 local profile = {mobileSlots = {left = {{kind = "spell", id = 201}}, right = {{kind = "item", id = 501}}}}
 local refreshed = login(first, profile)
@@ -1186,7 +1220,9 @@ if fixture then
     output:write(string.char(table.unpack(raster)))
     output:close()
 end
-click("AcceptArcSave")
+assert(bindings["CTRL-SHIFT-END"] == "TOGGLEFRIENDSTAB" and bindings["CTRL-SHIFT-DELETE"] == "TOGGLECOLLECTIONS",
+    "the toolbar's Friends and Collections keys stay in place")
+press("CTRL-SHIFT-J")
 assert(reloads == 0 and not disk and not transferFrame:IsShown())
 assert(frames.ForeverTouchRightAction1.attributes.item == "item:508", "the receipt applies the arc without reloading")
 
@@ -1196,12 +1232,12 @@ click("OpenEditor")
 replaceRight({kind = "item", id = 509})
 click("SaveEditor")
 assert(transferFrame:IsShown() and reloads == 0)
-click("CancelArcTransfer")
+press("CTRL-SHIFT-K")
 assert(not transferFrame:IsShown(), "the transfer frame closes")
 assert(reloads == 1 and disk.character.mobileSlots.right[1].id == 509, "the edits are written with a reload")
 assert(frames.ForeverTouchRightAction1.attributes.item == "item:509", "the edits apply without the launcher's copy")
 click("OpenEditor")
-click("CancelArcTransfer")
+press("CTRL-SHIFT-K")
 assert(reloads == 1, "an editor without edits closes without reloading")
 C_Timer.After = after
 
@@ -1308,4 +1344,4 @@ IsInGuild = function() return false end
 ChatFrame_OpenChat, ChatEdit_GetActiveWindow = nil, nil
 C_Timer.After = after
 
-print("Passed: Android arc save and recovery, spell ranks and cooldowns, picker paging, professions, full chat keyboard layout and message routing, standard chat, friends, and frame limiting.")
+print("Passed: Android arc save and recovery, spell ranks and cooldowns, picker paging, professions, mounts, full chat keyboard layout and message routing, standard chat, friends, and frame limiting.")

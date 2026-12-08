@@ -71,8 +71,8 @@ android {
         buildConfigField("boolean", "XR_BUILD", "false")
         buildConfigField("boolean", "PIXEL_VULKAN_TEST", pixelVulkanTestBuild.toString())
 
-        versionCode = if (pixelVulkanTestBuild) 286 else 282
-        versionName = if (pixelVulkanTestBuild) "2.4.4-mobile.37-pixel.1" else "2.4.4-mobile.37"
+        versionCode = if (pixelVulkanTestBuild) 287 else 283
+        versionName = if (pixelVulkanTestBuild) "2.4.4-mobile.38-pixel.1" else "2.4.4-mobile.38"
 
         buildConfigField("boolean", "GOLD", "false")
         val iconValue = "@mipmap/ic_launcher"

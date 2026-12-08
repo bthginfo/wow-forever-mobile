@@ -176,7 +176,7 @@ internal class MobileTouchControls(private val touchSlop: Float) {
                     if (server === game) {
                         // Done always leaves the editor. Without the launcher's copy, the add-on keeps the edits and
                         // saves them with an interface reload.
-                        tap(if (saved) XKeycode.KEY_END else XKeycode.KEY_DEL, modified = true)
+                        tap(if (saved) XKeycode.KEY_J else XKeycode.KEY_K, modified = true)
                         hudEditor = null
                         savingArc = false
                     }

@@ -872,10 +872,12 @@ if Chat.beginNativeTransfer then
     clickBindings["CTRL-SHIFT-U"] = clickBinding("NativeChatTransfer", Chat.beginNativeTransfer)
 end
 if ArcSave then
-    clickBindings["CTRL-SHIFT-END"] = clickBinding("AcceptArcSave", acceptToolbarSave)
+    -- Keys of their own: Ctrl+Shift+End and Delete open Friends and Collections from the toolbar, and those
+    -- bindings would replace these.
+    clickBindings["CTRL-SHIFT-J"] = clickBinding("AcceptArcSave", acceptToolbarSave)
     -- The launcher could not read the frame. Done still closes the editor and keeps the edits: they are saved with
     -- an interface reload, or when the player logs out if the game holds the reload back.
-    clickBindings["CTRL-SHIFT-DELETE"] = clickBinding("CancelArcTransfer", function()
+    clickBindings["CTRL-SHIFT-K"] = clickBinding("CancelArcTransfer", function()
         ArcSave.close()
         finishEditing(true)
     end)

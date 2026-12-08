@@ -427,6 +427,23 @@ function Actions.professionChoices()
     return sortedChoices(choices)
 end
 
+-- Mounts live in the Mount Journal rather than the spellbook, class mounts such as Summon Warhorse included.
+-- They bind like spells: the arc casts the mount's spell.
+function Actions.mountChoices()
+    local journal = C_MountJournal
+    local choices, seen = {}, {}
+    if not journal or not journal.GetMountIDs or not journal.GetMountInfoByID then return choices end
+    for _, mountID in ipairs(journal.GetMountIDs() or {}) do
+        local name, spellID, icon, _, _, _, _, _, _, hidden, collected = journal.GetMountInfoByID(mountID)
+        if collected == true and hidden ~= true and validID(spellID) and not seen[spellID]
+                and not isSecret(name) and type(name) == "string" and name ~= "" then
+            seen[spellID] = true
+            choices[#choices + 1] = { kind = "spell", id = spellID, name = name, icon = not isSecret(icon) and icon or nil }
+        end
+    end
+    return sortedChoices(choices)
+end
+
 function Actions.itemChoices()
     local container = C_Container
     local choices, seen = {}, {}

@@ -150,14 +150,17 @@ class MobileTouchFeelTest {
         verifyOrder {
             game.injectKeyPress(XKeycode.KEY_F7, 0, false)
             game.injectKeyPress(XKeycode.KEY_F1, 0, false)
-            game.injectKeyPress(XKeycode.KEY_DEL, 0, false)
+            game.injectKeyPress(XKeycode.KEY_K, 0, false)
         }
 
         editing.openHudEditor(MobileHudEditor.Skills)
         editing.closeHudEditor()
         pending.last()(true)
         assertNull(editing.hudEditor)
-        verify { game.injectKeyPress(XKeycode.KEY_END, 0, false) }
+        verify { game.injectKeyPress(XKeycode.KEY_J, 0, false) }
+        // Ctrl+Shift+End and Delete open Friends and Collections; the arc transfer must not use them.
+        verify(exactly = 0) { game.injectKeyPress(XKeycode.KEY_END, 0, false) }
+        verify(exactly = 0) { game.injectKeyPress(XKeycode.KEY_DEL, 0, false) }
     }
 
     private fun send(action: Int, id: Int, position: Offset) {
