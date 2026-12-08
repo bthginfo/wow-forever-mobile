@@ -129,6 +129,37 @@ class MobileTouchFeelTest {
         verify(exactly = 2) { game.injectKeyRelease(XKeycode.KEY_SPACE) }
     }
 
+    @Test
+    fun doneLeavesTheSkillEditorEvenWhenTheLauncherCannotReadTheArcs() {
+        val pending = mutableListOf<(Boolean) -> Unit>()
+        val editing = MobileTouchControls(8f).apply {
+            attach(game, pad) { request, complete ->
+                request()
+                pending += complete
+            }
+            togglePlaying()
+        }
+        editing.openHudEditor(MobileHudEditor.Skills)
+        editing.closeHudEditor()
+        assertTrue(editing.savingArc)
+        assertEquals(MobileHudEditor.Skills, editing.hudEditor)
+
+        pending.single()(false)
+        assertNull(editing.hudEditor)
+        assertFalse(editing.savingArc)
+        verifyOrder {
+            game.injectKeyPress(XKeycode.KEY_F7, 0, false)
+            game.injectKeyPress(XKeycode.KEY_F1, 0, false)
+            game.injectKeyPress(XKeycode.KEY_DEL, 0, false)
+        }
+
+        editing.openHudEditor(MobileHudEditor.Skills)
+        editing.closeHudEditor()
+        pending.last()(true)
+        assertNull(editing.hudEditor)
+        verify { game.injectKeyPress(XKeycode.KEY_END, 0, false) }
+    }
+
     private fun send(action: Int, id: Int, position: Offset) {
         val event = MotionEvent.obtain(
             100L, 140L, action, 1,

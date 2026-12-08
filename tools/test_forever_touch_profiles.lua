@@ -1189,6 +1189,20 @@ end
 click("AcceptArcSave")
 assert(reloads == 0 and not disk and not transferFrame:IsShown())
 assert(frames.ForeverTouchRightAction1.attributes.item == "item:508", "the receipt applies the arc without reloading")
+
+-- When the launcher cannot read the frame, Done still closes the editor. The edits stay applied and are saved with
+-- one interface reload instead of the launcher's copy.
+click("OpenEditor")
+replaceRight({kind = "item", id = 509})
+click("SaveEditor")
+assert(transferFrame:IsShown() and reloads == 0)
+click("CancelArcTransfer")
+assert(not transferFrame:IsShown(), "the transfer frame closes")
+assert(reloads == 1 and disk.character.mobileSlots.right[1].id == 509, "the edits are written with a reload")
+assert(frames.ForeverTouchRightAction1.attributes.item == "item:509", "the edits apply without the launcher's copy")
+click("OpenEditor")
+click("CancelArcTransfer")
+assert(reloads == 1, "an editor without edits closes without reloading")
 C_Timer.After = after
 
 -- The Android composer keeps its draft in Android and sends one message to the

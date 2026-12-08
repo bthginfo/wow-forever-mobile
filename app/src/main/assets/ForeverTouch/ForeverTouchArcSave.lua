@@ -117,7 +117,7 @@ local function show(guid, nameKey, preferences)
         if count > 1 then C_Timer.After(.12, function() showChunk(index % count + 1) end) end
     end
     showChunk(1)
-    C_Timer.After(4, function() if pending == request then close() end end)
+    C_Timer.After(6, function() if pending == request then close() end end)
 end
 
 addon.arcSave = { show = show, close = close }

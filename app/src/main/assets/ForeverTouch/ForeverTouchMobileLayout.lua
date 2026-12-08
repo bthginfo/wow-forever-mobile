@@ -873,7 +873,12 @@ if Chat.beginNativeTransfer then
 end
 if ArcSave then
     clickBindings["CTRL-SHIFT-END"] = clickBinding("AcceptArcSave", acceptToolbarSave)
-    clickBindings["CTRL-SHIFT-DELETE"] = clickBinding("CancelArcTransfer", ArcSave.close)
+    -- The launcher could not read the frame. Done still closes the editor and keeps the edits: they are saved with
+    -- an interface reload, or when the player logs out if the game holds the reload back.
+    clickBindings["CTRL-SHIFT-DELETE"] = clickBinding("CancelArcTransfer", function()
+        ArcSave.close()
+        finishEditing(true)
+    end)
 end
 
 local desktopBarNames = {

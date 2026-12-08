@@ -25,7 +25,8 @@ internal class MobileArcSaver(private val gameRoot: File, private val session: S
         val pixels = Bitmap.createBitmap(ARC_COLUMNS * 3, ARC_ROWS * 3, Bitmap.Config.ARGB_8888)
         val handler = Handler(Looper.getMainLooper())
         request()
-        val snapshot = withTimeoutOrNull(3400) {
+        // The add-on shows the frame for six seconds. Slow devices and low frame limits need more than three.
+        val snapshot = withTimeoutOrNull(5000) {
             var decoded: MobileArcSnapshot? = null
             while (decoded == null) {
                 val bounds = renderer.gameSurfaceBounds

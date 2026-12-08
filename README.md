@@ -1,15 +1,17 @@
 # WoW Forever Mobile
 
-## Android downloads · .36
+## Android downloads · .37
 
 | APK | Devices |
 | --- | --- |
-| [Standard .36](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.36/WoW-Forever-Mobile-2.4.4-mobile.36-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
-| [Pixel .36](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.36/WoW-Forever-Mobile-2.4.4-mobile.36-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
+| [Standard .37](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.37/WoW-Forever-Mobile-2.4.4-mobile.37-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
+| [Pixel .37](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.37/WoW-Forever-Mobile-2.4.4-mobile.37-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
 
-**Android 10+ · ARM64** · [.36 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.36) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.36/SHA256SUMS)
+**Android 10+ · ARM64** · [.37 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.37) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.37/SHA256SUMS)
 
-**New in .36.** The startup screen shows each step: Wine, graphics, Battle.net sign-in, and the wait for the WoW window. If a step takes more than a minute, **Startup details** shows where the start stopped, and **Copy** shares the report. A setup error now returns to the launcher with a message instead of leaving the startup screen up. Update over .34 or .35.
+**New in .37.** **Done** always closes the skill editor. If the launcher can't read the new layout, WoW keeps your edits and saves them with a short interface reload. Update over .34–.36.
+
+**.36** The startup screen shows each step: Wine, graphics, Battle.net sign-in, and the wait for the WoW window. If a step takes more than a minute, **Startup details** shows where the start stopped, and **Copy** shares the report. A setup error now returns to the launcher with a message instead of leaving the startup screen up.
 
 **.35** fixed chat messages that appeared as digits in WoW's Say line.
 
@@ -126,7 +128,7 @@ Starting with .18, spell and item icons show a circular cooldown sweep and the r
 
 Forever Touch checks the spellbook when you log in and when you learn spells. It upgrades existing arc slots in all sets to the highest learned rank of that spell. An upgrade during combat takes effect after combat.
 
-Tap **Done** or use Android Back to save your arc edits. The launcher writes the layout locally before closing the editor and displays **Arc layout saved**. You can close the app as soon as that confirmation appears. If you finish editing during combat, the buttons update when combat ends. **Discard** restores the layout you started editing.
+Tap **Done** or use Android Back to save your arc edits and close the editor. The launcher writes the layout locally and displays **Arc layout saved**. You can close the app as soon as that confirmation appears. If the launcher can't read the layout, the editor closes anyway and WoW saves your edits with a short interface reload. If you finish editing during combat, the buttons update when combat ends. **Discard** restores the layout you started editing.
 
 The launcher stores character layouts under `_forever_/WTF/.forever-touch` and restores the saved arcs on the next launch. It can also recover layouts written by earlier versions.
 
@@ -167,7 +169,7 @@ Fullscreen is on by default. Open **More controls** in the game toolbar to enter
 
 ## Build from source
 
-The release tag contains the source for both .36 APKs. [Source for .36](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.36)
+The release tag contains the source for both .37 APKs. [Source for .37](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.37)
 
 Use JDK 17, Android SDK Platform 36, build-tools 35.0.0, and NDK 27.3.13750724. Point `local.properties` at your Android SDK. For a fresh checkout, build the ARM64 Wine login helper into `app/src/main/assets/wow-session-bridge.exe`. [Helper build and test instructions](tools/wow-session-bridge/README.md)
 
