@@ -343,7 +343,8 @@ class MobileTouchControlsTest {
     @Test
     fun compactChatRoutesItsOwnPacketAndDismissesItsKeyboard() {
         val controls = MobileTouchControls(8f)
-        controls.attach(mockk<XServer>(relaxed = true), mockk<TouchpadView>(relaxed = true))
+        val game = mockk<XServer>(relaxed = true)
+        controls.attach(game, mockk<TouchpadView>(relaxed = true))
         controls.togglePlaying()
         controls.setChatActive(true)
         controls.showChatKeyboard(true)
@@ -351,6 +352,9 @@ class MobileTouchControlsTest {
         var packet: String? = null
         assertTrue(controls.transferChat("m00161") { packet = it })
         assertEquals("c00161", packet)
+        verify(exactly = 1) { game.injectKeyPress(XKeycode.KEY_ENTER, 0, false) }
+        controls.transferChat("h0410") {}
+        verify(exactly = 1) { game.injectKeyPress(XKeycode.KEY_ENTER, 0, false) }
 
         controls.closeChat()
         assertFalse(controls.chatKeyboardVisible)

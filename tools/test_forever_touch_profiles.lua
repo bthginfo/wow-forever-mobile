@@ -62,6 +62,7 @@ local methods = {
     end,
     AddMessage = function(self, value) self.lines[#self.lines + 1] = value end,
     SetText = function(self, value) self.text = value end,
+    Insert = function(self, value) self.text = (self.text or "") .. value end,
     GetText = function(self) return self.text end,
     SetSwipeColor = function(self, _, _, _, alpha) self.swipeAlpha = alpha end,
     SetVertexColor = function(self, red) self.red = red end,
@@ -1267,6 +1268,9 @@ C_Timer.After = after
 
 -- The Android composer keeps its draft in Android and sends one message to the
 -- selected WoW chat. Keyboard layout changes never open or submit the stock editor.
+local focusTicks, keyboardFocus = {}, nil
+C_Timer.NewTicker = function(_, callback) focusTicks[#focusTicks + 1] = callback end
+GetCurrentKeyBoardFocus = function() return keyboardFocus end
 local fullscreenChat = login(first, nil, nil, {nativeKeyboard = true})
 click("FullscreenChat")
 local bridge = frames.ForeverTouchChatTransport
@@ -1288,15 +1292,30 @@ ChatFrame_OpenChat = function()
 end
 ChatEdit_GetActiveWindow = function() return sendingBox:HasFocus() and sendingBox or nil end
 C_Timer.After = function(seconds, callback) if seconds == 0 then after(seconds, callback) end end
+-- The launcher presses Enter after a message, and WoW hands it to the editor that has focus.
+local function pressEnter(...)
+    hardwareEvent = true
+    for _, box in ipairs({ ... }) do
+        if box:HasFocus() and box:IsShown() and box.scripts.OnEnterPressed then
+            box.scripts.OnEnterPressed(box)
+            break
+        end
+    end
+    hardwareEvent = false
+end
+local function typeInto(box, packet, prefix)
+    hardwareEvent = true
+    for i = 1, #packet do
+        box:SetText((prefix or "") .. packet:sub(1, i))
+        box.scripts.OnTextChanged(box, true)
+    end
+    hardwareEvent = false
+end
 local function inputPacket(packet)
     click("NativeChatTransfer")
     assert(bridge:IsShown() and bridge:HasFocus())
-    hardwareEvent = true
-    for i = 1, #packet do
-        bridge:SetText(packet:sub(1, i))
-        bridge.scripts.OnTextChanged(bridge, true)
-    end
-    hardwareEvent = false
+    typeInto(bridge, packet)
+    if not packet:match("^h") then pressEnter(sendingBox, bridge) end
 end
 local function messagePacket(message)
     return ("m%03d"):format(#message) .. message:gsub(".", function(byte) return ("%02x"):format(byte:byte()) end)
@@ -1349,12 +1368,9 @@ assert(bridge:IsShown() and bridge:HasFocus(), "Ctrl+Shift+U in a focused chat e
 bridge:ClearFocus()
 ChatFrame_OpenChat()
 local typedIntoEditor = "c" .. messagePacket("Hallo aus dem Editor"):sub(2)
-hardwareEvent = true
-for i = 1, #typedIntoEditor do
-    sendingBox:SetText(typedIntoEditor:sub(1, i))
-    sendingBox.scripts.OnTextChanged(sendingBox, true)
-end
-hardwareEvent = false
+typeInto(sendingBox, typedIntoEditor)
+assert(#delivered == 4 and sendingBox:GetText() == "Hallo aus dem Editor", "the message waits for the real Enter")
+pressEnter(sendingBox, bridge)
 assert(#delivered == 5 and delivered[5].text == "Hallo aus dem Editor" and delivered[5].kind == "GUILD",
     "a packet typed into a focused chat editor is sent instead of staying in the editor")
 assert(not sendingBox:HasFocus())
@@ -1363,7 +1379,40 @@ sendingBox:SetText("c0041")
 sendingBox.scripts.OnTextChanged(sendingBox, true)
 assert(sendingBox:GetText() == "c0041" and #delivered == 5, "ordinary chat text stays in the editor")
 sendingBox:ClearFocus()
+
+-- A WoW text field such as a mail recipient gets the composer's text instead of digits, and the launcher's Enter
+-- goes to that field as it would from a keyboard. No chat message is sent.
+local mailTo = CreateFrame("EditBox", "SendMailNameEditBox", UIParent)
+mailTo.GetObjectType = function() return "EditBox" end
+mailTo:Show()
+local fieldEnters = 0
+mailTo:SetScript("OnEnterPressed", function() fieldEnters = fieldEnters + 1 end)
+mailTo:SetText("")
+mailTo:SetFocus()
+keyboardFocus = mailTo
+for _, tick in ipairs(focusTicks) do tick() end
+mailTo.scripts.OnKeyDown(mailTo, "U")
+assert(bridge:HasFocus(), "Ctrl+Shift+U in a focused field starts the transfer")
+mailTo:ClearFocus()
+typeInto(bridge, "c" .. messagePacket("Thrall"):sub(2))
+pressEnter(sendingBox, mailTo, bridge)
+assert(mailTo:GetText() == "Thrall" and fieldEnters == 1 and #delivered == 5,
+    "the recipient field gets the text and the Enter, and nothing goes to chat")
+-- Without the shortcut reaching the field, the packet typed into it is replaced by its text.
+mailTo:SetFocus()
+typeInto(mailTo, "c" .. messagePacket("Gold for you"):sub(2), "Subject: ")
+assert(mailTo:GetText() == "Subject: Gold for you" and #delivered == 5, "digits never stay in a text field")
+mailTo:ClearFocus()
+keyboardFocus = nil
+
+-- Say needs a real key press. The add-on never presses Send itself.
+click("ChatTabALL")
+inputPacket("c" .. messagePacket("Hallo Welt"):sub(2))
+assert(#delivered == 6 and delivered[6].text == "Hallo Welt" and delivered[6].kind == "SAY",
+    "Say goes out with the launcher's Enter")
+
 IsControlKeyDown, IsShiftKeyDown = nil, nil
+C_Timer.NewTicker, GetCurrentKeyBoardFocus = nil, nil
 IsInGuild = function() return false end
 ChatFrame_OpenChat, ChatEdit_GetActiveWindow = nil, nil
 C_Timer.After = after

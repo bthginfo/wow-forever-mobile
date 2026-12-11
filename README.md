@@ -1,15 +1,17 @@
 # WoW Forever Mobile
 
-## Android downloads · .39
+## Android downloads · .40
 
 | APK | Devices |
 | --- | --- |
-| [Standard .39](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.39/WoW-Forever-Mobile-2.4.4-mobile.39-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
-| [Pixel .39](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.39/WoW-Forever-Mobile-2.4.4-mobile.39-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
+| [Standard .40](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.40/WoW-Forever-Mobile-2.4.4-mobile.40-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
+| [Pixel .40](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.40/WoW-Forever-Mobile-2.4.4-mobile.40-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
 
-**Android 10+ · ARM64** · [.39 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.39) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.39/SHA256SUMS)
+**Android 10+ · ARM64** · [.40 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.40) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.40/SHA256SUMS)
 
-**New in .39.** A mount in a skill arc now summons it, like the Mount Journal's Summon button. Tap it again while mounted to dismount. Update over .34–.38.
+**New in .40.** Chat messages to Say and to channels send without an "Interface action failed" error. Text fields such as the mail recipient and subject get your text instead of digits and letters. Update over .34–.39.
+
+**.39** A mount in a skill arc summons it, and tapping it again while mounted dismounts.
 
 **.38** **Done** in the skill editor closes the editor instead of opening the Friends list, and the slot picker has a **Mounts** tab with your collected mounts, including class mounts such as Summon Warhorse.
 
@@ -142,7 +144,7 @@ To bind a learned entry such as Smelting or Fishing, open **More controls → Ed
 
 Tap **Chat** beside the minimap to show or hide the transparent window. Drag the lower-left handle or tap it to cycle through three sizes. WoW saves the size per character.
 
-The small pencil opens the keyboard. The expand button beside it opens full chat with group, raid and guild filters, separate whisper conversations, and a **Friends** tab. **All** displays the lines from WoW's default chat, including channel notices, loot, money, and other system messages. A red dot signals an unread whisper. Chat history covers the current session.
+The small pencil opens the keyboard. **Send** types your message and presses Enter, just as a keyboard would. If a WoW text field has focus, such as the recipient or subject of a mail, the text goes into that field. Otherwise it goes to the selected chat. The expand button beside it opens full chat with group, raid and guild filters, separate whisper conversations, and a **Friends** tab. **All** displays the lines from WoW's default chat, including channel notices, loot, money, and other system messages. A red dot signals an unread whisper. Chat history covers the current session.
 
 ### Tablets and fullscreen
 
@@ -173,7 +175,7 @@ Fullscreen is on by default. Open **More controls** in the game toolbar to enter
 
 ## Build from source
 
-The release tag contains the source for both .39 APKs. [Source for .39](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.39)
+The release tag contains the source for both .40 APKs. [Source for .40](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.40)
 
 Use JDK 17, Android SDK Platform 36, build-tools 35.0.0, and NDK 27.3.13750724. Point `local.properties` at your Android SDK. For a fresh checkout, build the ARM64 Wine login helper into `app/src/main/assets/wow-session-bridge.exe`. [Helper build and test instructions](tools/wow-session-bridge/README.md)
 

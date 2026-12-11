@@ -148,6 +148,9 @@ internal class MobileTouchControls(private val touchSlop: Float) {
         if (!playing || (!chatFullscreen && !chatting) || server == null) return false
         tap(XKeycode.KEY_U, modified = true)
         type(if (chatting && packet.startsWith('m')) "c" + packet.drop(1) else packet)
+        // The add-on only places a message. A real Enter sends it, which Say, Yell and channels require, and goes
+        // to a WoW text field such as a mail recipient when one has focus.
+        if (packet.startsWith('m')) tap(XKeycode.KEY_ENTER)
         return true
     }
 

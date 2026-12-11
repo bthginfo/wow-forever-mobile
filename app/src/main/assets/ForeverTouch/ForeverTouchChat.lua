@@ -890,10 +890,11 @@ function Chat.open()
 end
 
 if managedKeyboard then
-    -- This editor receives only the launcher's length-prefixed chat packets. The
-    -- actual draft and Android text selection remain in the visible composer.
+    -- This editor receives only the launcher's length-prefixed packets. The actual draft and Android text
+    -- selection remain in the visible composer. After a message the launcher presses Enter, so WoW sends it from a
+    -- real key press: Say, Yell and channel messages need one.
     local transport = CreateFrame("EditBox", "ForeverTouchChatTransport", UIParent)
-    local transfer = 0
+    local transfer, transferTarget = 0, nil
     transport:SetSize(1, 1)
     transport:SetPoint("CENTER")
     transport:SetAlpha(0)
@@ -904,9 +905,13 @@ if managedKeyboard then
     transport:Hide()
     transport:SetScript("OnEditFocusLost", function(self) self:Hide() end)
     transport:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    -- Takes the launcher's Enter when nothing could receive the message, so it doesn't open WoW's chat line.
+    transport:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 
-    function Chat.beginNativeTransfer()
+    -- target is the WoW text field that had focus when the launcher started the transfer, if any.
+    local function beginTransfer(target)
         transfer = transfer + 1
+        transferTarget = target
         local request = transfer
         transport:SetText("")
         transport:Show()
@@ -914,6 +919,10 @@ if managedKeyboard then
         C_Timer.After(1, function()
             if request == transfer and transport:IsShown() then transport:ClearFocus() end
         end)
+    end
+
+    function Chat.beginNativeTransfer()
+        beginTransfer(nil)
     end
 
     -- Returns the packet when the text is one complete launcher packet. Control characters that a modifier
@@ -926,72 +935,142 @@ if managedKeyboard then
         if count and count >= 1 and count <= 255 and #hex == count * 2 then return packet end
     end
 
-    local function deliver(packet)
-        if not enabled then return end
-        local layout = packet:match("^h(%d%d%d%d)$")
-        if layout then
-            if not fullscreen then return end
-            local bottom = math.min(1000, tonumber(layout)) / 1000
-            if bottom ~= composerBottom then
-                composerBottom = bottom
-                Chat.layout()
-            end
-            return
+    local function applyLayout(layout)
+        if not fullscreen then return end
+        local bottom = math.min(1000, tonumber(layout)) / 1000
+        if bottom ~= composerBottom then
+            composerBottom = bottom
+            Chat.layout()
         end
+    end
 
-        local mode, hex = packet:match("^([mc])%d%d%d(%x+)$")
-        if mode ~= (fullscreen and "m" or "c") then return end
-
+    -- The message text of a packet, or nil when it can't be shown as typed text.
+    local function messageText(packet)
+        local hex = packet:match("^[mc]%d%d%d(%x+)$")
+        if not hex then return nil end
         local body = hex:gsub("%x%x", function(byte) return string.char(tonumber(byte, 16)) end)
-        if body:find("[%z\1-\31\127]") or not body:find("%S") then return end
-        local entry = openChat(false)
-        if not entry or entry:IsForbidden() or not entry:HasFocus() then return end
-        local submit = entry:GetScript("OnEnterPressed")
-        if submit then
-            entry:SetText(body)
-            submit(entry)
+        if body:find("[%z\1-\31\127]") or not body:find("%S") then return nil end
+        return body
+    end
+
+    local function insertText(field, body)
+        if field.Insert then
+            field:Insert(body)
         else
-            entry:ClearFocus()
+            field:SetText((field:GetText() or "") .. body)
         end
+    end
+
+    -- Puts a message into the selected chat and leaves it there for the launcher's Enter.
+    local function writeChat(packet)
+        local mode = packet:sub(1, 1)
+        local body = messageText(packet)
+        if not enabled or not body or mode ~= (fullscreen and "m" or "c") then return false end
+        local entry = openChat(false)
+        if not entry or entry:IsForbidden() or not entry:HasFocus() then return false end
+        entry:SetText(body)
+        return true
+    end
+
+    local function usableField(field)
+        return field and not (field.IsForbidden and field:IsForbidden()) and field:IsVisible()
     end
 
     transport:SetScript("OnTextChanged", function(self, fromKeyboard)
         if not fromKeyboard then return end
         local packet = readPacket(self:GetText())
         if not packet then return end
+        local target = transferTarget
+        transferTarget = nil
         self:SetText("")
+        local layout = packet:match("^h(%d%d%d%d)$")
+        if layout then
+            self:ClearFocus()
+            if enabled then applyLayout(layout) end
+            if usableField(target) then target:SetFocus() end
+            return
+        end
+        -- A WoW text field such as a mail recipient gets the text, and the launcher's Enter goes to that field.
+        local body = messageText(packet)
         self:ClearFocus()
-        deliver(packet)
+        if usableField(target) and body then
+            target:SetFocus()
+            insertText(target, body)
+            return
+        end
+        if not writeChat(packet) then
+            self:Show()
+            self:SetFocus()
+        end
     end)
 
-    -- A WoW chat editor that already has focus receives the launcher's Ctrl+Shift+U instead of the key binding,
-    -- for example after a tap on its Say line. Hand the shortcut to the transport, and send a packet that was
-    -- typed into the chat editor anyway instead of leaving its digits in the editor.
-    local guarded = {}
-    guardChatEditor = function(entry)
-        if type(entry) ~= "table" or guarded[entry] or entry == transport or not entry.HookScript
+    -- WoW text fields that have focus receive the launcher's Ctrl+Shift+U instead of the key binding. Chat lines
+    -- hand the transfer to the chat; other fields, such as a mail recipient or subject, get the text themselves.
+    -- A packet that reached a field anyway is replaced by its text instead of leaving digits behind.
+    local guarded, chatEditors = {}, {}
+
+    local function packetBeforeCursor(field)
+        local text = field:GetText() or ""
+        local cursor = field.GetCursorPosition and field:GetCursorPosition()
+        if type(cursor) ~= "number" or cursor < 0 or cursor > #text then cursor = #text end
+        local before, after = text:sub(1, cursor), text:sub(cursor + 1)
+        for start = math.max(1, #before - 520), #before do
+            local packet = readPacket(before:sub(start))
+            if packet then return packet, before:sub(1, start - 1), after end
+        end
+    end
+
+    local function guardEditor(entry, chat)
+        if type(entry) ~= "table" or entry == transport or not entry.HookScript
                 or (entry.IsForbidden and entry:IsForbidden()) then
             return
         end
+        if chat then chatEditors[entry] = true end
+        if guarded[entry] then return end
         guarded[entry] = true
-        entry:HookScript("OnKeyDown", function(_, key)
+        entry:HookScript("OnKeyDown", function(self, key)
             if key == "U" and IsControlKeyDown and IsControlKeyDown() and IsShiftKeyDown and IsShiftKeyDown() then
-                Chat.beginNativeTransfer()
+                beginTransfer(not chatEditors[self] and self or nil)
             end
         end)
         entry:HookScript("OnTextChanged", function(self, fromKeyboard)
             if not fromKeyboard then return end
-            local packet = readPacket(self:GetText())
+            local packet, before, after = packetBeforeCursor(self)
             if not packet then return end
-            self:SetText("")
-            deliver(packet)
+            local layout = packet:match("^h(%d%d%d%d)$")
+            if chatEditors[self] and not layout then
+                self:SetText(before .. after)
+                writeChat(packet)
+                return
+            end
+            local body = not layout and messageText(packet) or ""
+            self:SetText(before .. body .. after)
+            if self.SetCursorPosition then self:SetCursorPosition(#before + #body) end
+            if layout and enabled then applyLayout(layout) end
         end)
     end
+    guardChatEditor = function(entry) guardEditor(entry, true) end
     for index = 1, NUM_CHAT_WINDOWS or 10 do guardChatEditor(_G["ChatFrame" .. index .. "EditBox"]) end
     if ChatFrameUtil and ChatFrameUtil.ActivateChat and hooksecurefunc then
         hooksecurefunc(ChatFrameUtil, "ActivateChat", function(entry) guardChatEditor(entry) end)
     elseif ChatEdit_ActivateChat and hooksecurefunc then
         hooksecurefunc("ChatEdit_ActivateChat", function(entry) guardChatEditor(entry) end)
+    end
+
+    -- Other text fields are guarded once they have focus: through SetFocus, and a light check for fields that a
+    -- tap focused.
+    local function guardFocus(field)
+        if type(field) ~= "table" or field == transport or (field.IsForbidden and field:IsForbidden()) then return end
+        if not field.GetObjectType or field:GetObjectType() ~= "EditBox" then return end
+        guardEditor(field, type(field.chatFrame) == "table")
+    end
+    local editBoxMethods = getmetatable(transport)
+    editBoxMethods = type(editBoxMethods) == "table" and editBoxMethods.__index
+    if hooksecurefunc and type(editBoxMethods) == "table" and editBoxMethods.SetFocus then
+        hooksecurefunc(editBoxMethods, "SetFocus", guardFocus)
+    end
+    if GetCurrentKeyBoardFocus and C_Timer and C_Timer.NewTicker then
+        C_Timer.NewTicker(.5, function() guardFocus(GetCurrentKeyBoardFocus()) end)
     end
 end
 
