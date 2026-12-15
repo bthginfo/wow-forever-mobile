@@ -1,15 +1,17 @@
 # WoW Forever Mobile
 
-## Android downloads · .41
+## Android downloads · .42
 
 | APK | Devices |
 | --- | --- |
-| [Standard .41](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.41/WoW-Forever-Mobile-2.4.4-mobile.41-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
-| [Pixel .41](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.41/WoW-Forever-Mobile-2.4.4-mobile.41-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
+| [Standard .42](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.42/WoW-Forever-Mobile-2.4.4-mobile.42-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
+| [Pixel .42](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.42/WoW-Forever-Mobile-2.4.4-mobile.42-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
 
-**Android 10+ · ARM64** · [.41 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.41) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.41/SHA256SUMS)
+**Android 10+ · ARM64** · [.42 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.42) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.42/SHA256SUMS)
 
-**New in .41.** Messages from full chat reach party, raid, guild and whisper conversations again. Before, the text could disappear after **Send**. Update over .34–.40.
+**New in .42.** The APKs install with package installers that refused .41 with "APK contains no signature files". Messages from full chat reach party, raid, guild and whisper conversations, as in .41. Update over .34–.41.
+
+**.41** Messages from full chat reach party, raid, guild and whisper conversations again. Before, the text could disappear after **Send**.
 
 **.40** Say and channel messages send without an "Interface action failed" error, and text fields such as the mail recipient and subject get your text instead of digits and letters.
 
@@ -169,6 +171,7 @@ Fullscreen is on by default. Open **More controls** in the game toolbar to enter
 
 ## Troubleshooting
 
+- **Installation failed.** Use .42 or later. If the installer still reports a parsing error, the download may be incomplete or altered. Download the APK again, ideally in Chrome or Firefox. Open it from the **Files** app instead of the browser's download list. You can compare the file with the release's SHA-256 checksums.
 - **Stuck on Connecting.** When the browser has handed off the session and WoW has recorded no response for about 35 seconds, open **Check connection** to view the last step or restart browser sign-in. Android devices with very long uptime can also hit a Wine timing issue. In that case, restart the phone and open the game again.
 - **Client files missing or out of date.** Check the selected **Region** and game folder, then use **Check game files** or install the offered client update. The launcher verifies client downloads against Blizzard’s manifests.
 - **Moving from version .13.** Install **WoW Forever Mobile** .15 alongside the older **WoW Forever Touch** app, grant storage access and select your existing game folder. The new app prepares its own Wine runtime on first launch.
@@ -177,7 +180,7 @@ Fullscreen is on by default. Open **More controls** in the game toolbar to enter
 
 ## Build from source
 
-The release tag contains the source for both .41 APKs. [Source for .41](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.41)
+The release tag contains the source for both .42 APKs. [Source for .42](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.42)
 
 Use JDK 17, Android SDK Platform 36, build-tools 35.0.0, and NDK 27.3.13750724. Point `local.properties` at your Android SDK. For a fresh checkout, build the ARM64 Wine login helper into `app/src/main/assets/wow-session-bridge.exe`. [Helper build and test instructions](tools/wow-session-bridge/README.md)
 
