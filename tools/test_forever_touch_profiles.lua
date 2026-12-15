@@ -1285,10 +1285,22 @@ sendingBox:SetScript("OnEnterPressed", function(self)
     delivered[#delivered + 1] = { text = self:GetText(), kind = self.chatType, target = self.tellTarget }
     self:ClearFocus()
 end)
-ChatFrame_OpenChat = function()
+-- WoW keeps an editor's text apart from its Lua fields, and opening the chat line sets its text on the next frame
+-- from the line's text field.
+sendingBox.SetText = function(self, value) self.content = value end
+sendingBox.Insert = function(self, value) self.content = (self.content or "") .. value end
+sendingBox.GetText = function(self) return self.content end
+ChatFrame_OpenChat = function(text)
     opened = opened + 1
     sendingBox:SetFocus()
+    sendingBox.setText, sendingBox.text = 1, text or ""
     return sendingBox
+end
+local function nextFrame()
+    if sendingBox.setText == 1 then
+        sendingBox:SetText(sendingBox.text)
+        sendingBox.setText = 0
+    end
 end
 ChatEdit_GetActiveWindow = function() return sendingBox:HasFocus() and sendingBox or nil end
 C_Timer.After = function(seconds, callback) if seconds == 0 then after(seconds, callback) end end
@@ -1311,10 +1323,12 @@ local function typeInto(box, packet, prefix)
     end
     hardwareEvent = false
 end
+-- WoW can draw a frame between the packet and the launcher's Enter.
 local function inputPacket(packet)
     click("NativeChatTransfer")
     assert(bridge:IsShown() and bridge:HasFocus())
     typeInto(bridge, packet)
+    nextFrame()
     if not packet:match("^h") then pressEnter(sendingBox, bridge) end
 end
 local function messagePacket(message)
@@ -1339,7 +1353,8 @@ inputPacket(messagePacket("No recipient yet"))
 assert(#delivered == 1 and not bridge:IsShown(), "a private message needs a selected contact")
 click("ChatContact1")
 inputPacket(messagePacket("Danke!"))
-assert(#delivered == 2 and delivered[2].kind == "WHISPER" and delivered[2].target == "Aria-Sun")
+assert(#delivered == 2 and delivered[2].text == "Danke!" and delivered[2].kind == "WHISPER"
+    and delivered[2].target == "Aria-Sun", "a whisper keeps its text when WoW draws a frame before the Enter")
 
 click("ChatTabGUILD")
 inputPacket(messagePacket("No guild"))
@@ -1347,8 +1362,12 @@ assert(#delivered == 2, "unavailable channels never send to Say instead")
 IsInGuild = function() return true end
 inputPacket("m00663686174")
 assert(#delivered == 2, "a truncated packet never sends a message")
-inputPacket(messagePacket("Gildenchat"))
-assert(#delivered == 3 and delivered[3].kind == "GUILD")
+-- The Enter can also arrive before the last character was handled.
+click("NativeChatTransfer")
+bridge:SetText(messagePacket("Gildenchat"))
+pressEnter(sendingBox, bridge)
+assert(#delivered == 3 and delivered[3].text == "Gildenchat" and delivered[3].kind == "GUILD")
+assert(not bridge:IsShown())
 click("CompactChat")
 inputPacket(messagePacket("Wrong screen"))
 assert(#delivered == 3, "a fullscreen message arriving after a mode change is discarded")
@@ -1367,6 +1386,7 @@ sendingBox.scripts.OnKeyDown(sendingBox, "U")
 assert(bridge:IsShown() and bridge:HasFocus(), "Ctrl+Shift+U in a focused chat editor opens the transport")
 bridge:ClearFocus()
 ChatFrame_OpenChat()
+nextFrame()
 local typedIntoEditor = "c" .. messagePacket("Hallo aus dem Editor"):sub(2)
 typeInto(sendingBox, typedIntoEditor)
 assert(#delivered == 4 and sendingBox:GetText() == "Hallo aus dem Editor", "the message waits for the real Enter")
@@ -1405,7 +1425,7 @@ assert(mailTo:GetText() == "Subject: Gold for you" and #delivered == 5, "digits 
 mailTo:ClearFocus()
 keyboardFocus = nil
 
--- Say needs a real key press. The add-on never presses Send itself.
+-- Say needs a real key press. The add-on sends only from the launcher's Enter.
 click("ChatTabALL")
 inputPacket("c" .. messagePacket("Hallo Welt"):sub(2))
 assert(#delivered == 6 and delivered[6].text == "Hallo Welt" and delivered[6].kind == "SAY",

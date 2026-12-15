@@ -891,8 +891,8 @@ end
 
 if managedKeyboard then
     -- This editor receives only the launcher's length-prefixed packets. The actual draft and Android text
-    -- selection remain in the visible composer. After a message the launcher presses Enter, so WoW sends it from a
-    -- real key press: Say, Yell and channel messages need one.
+    -- selection remain in the visible composer. After a message the launcher presses Enter. The message is sent
+    -- from that real key press, which Say, Yell and channel messages need.
     local transport = CreateFrame("EditBox", "ForeverTouchChatTransport", UIParent)
     local transfer, transferTarget = 0, nil
     transport:SetSize(1, 1)
@@ -905,9 +905,6 @@ if managedKeyboard then
     transport:Hide()
     transport:SetScript("OnEditFocusLost", function(self) self:Hide() end)
     transport:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    -- Takes the launcher's Enter when nothing could receive the message, so it doesn't open WoW's chat line.
-    transport:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-
     -- target is the WoW text field that had focus when the launcher started the transfer, if any.
     local function beginTransfer(target)
         transfer = transfer + 1
@@ -961,46 +958,85 @@ if managedKeyboard then
         end
     end
 
-    -- Puts a message into the selected chat and leaves it there for the launcher's Enter.
-    local function writeChat(packet)
+    -- The selected chat's line for a packet, opened and focused, with the message text.
+    local function chatEntry(packet)
         local mode = packet:sub(1, 1)
         local body = messageText(packet)
-        if not enabled or not body or mode ~= (fullscreen and "m" or "c") then return false end
+        if not enabled or not body or mode ~= (fullscreen and "m" or "c") then return end
         local entry = openChat(false)
-        if not entry or entry:IsForbidden() or not entry:HasFocus() then return false end
+        if not entry or entry:IsForbidden() or not entry:HasFocus() then return end
+        return entry, body
+    end
+
+    -- Sends a message to the selected chat. Called from the launcher's Enter, so it runs during a real key
+    -- press. The chat line's own handler sends it at once: WoW clears a newly opened chat line on the next frame.
+    local function sendChat(packet)
+        local entry, body = chatEntry(packet)
+        if not entry then return end
+        local submit = entry:GetScript("OnEnterPressed")
+        if submit then
+            entry:SetText(body)
+            submit(entry)
+        else
+            entry:ClearFocus()
+        end
+    end
+
+    -- Puts a message into a chat line that already has focus and leaves it there for the launcher's Enter.
+    local function writeChat(packet)
+        local entry, body = chatEntry(packet)
+        if not entry then return end
         entry:SetText(body)
-        return true
+        -- A chat line that WoW opened in this frame would be cleared on the next one.
+        if entry.setText == 1 then entry.text = body end
     end
 
     local function usableField(field)
         return field and not (field.IsForbidden and field:IsForbidden()) and field:IsVisible()
     end
 
+    local function endTransfer()
+        local target = transferTarget
+        transferTarget = nil
+        transport:SetText("")
+        transport:ClearFocus()
+        return target
+    end
+
+    -- Gives the message to the WoW text field that had focus, such as a mail recipient.
+    local function fillField(target, body)
+        target:SetFocus()
+        insertText(target, body)
+    end
+
     transport:SetScript("OnTextChanged", function(self, fromKeyboard)
         if not fromKeyboard then return end
         local packet = readPacket(self:GetText())
         if not packet then return end
-        local target = transferTarget
-        transferTarget = nil
-        self:SetText("")
         local layout = packet:match("^h(%d%d%d%d)$")
         if layout then
-            self:ClearFocus()
+            local target = endTransfer()
             if enabled then applyLayout(layout) end
             if usableField(target) then target:SetFocus() end
             return
         end
-        -- A WoW text field such as a mail recipient gets the text, and the launcher's Enter goes to that field.
+        -- A text field gets the text now, so the launcher's Enter goes to that field as it would from a keyboard.
+        -- A chat message stays here until that Enter.
         local body = messageText(packet)
-        self:ClearFocus()
-        if usableField(target) and body then
-            target:SetFocus()
-            insertText(target, body)
-            return
-        end
-        if not writeChat(packet) then
-            self:Show()
-            self:SetFocus()
+        if body and usableField(transferTarget) then fillField(endTransfer(), body) end
+    end)
+
+    -- The launcher's Enter after a message. It also takes the Enter when nothing could receive the message, so
+    -- it doesn't open WoW's chat line.
+    transport:SetScript("OnEnterPressed", function(self)
+        local packet = readPacket(self:GetText())
+        local target = endTransfer()
+        local body = packet and messageText(packet)
+        if not body then return end
+        if usableField(target) then
+            fillField(target, body)
+        else
+            sendChat(packet)
         end
     end)
 
