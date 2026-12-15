@@ -1,15 +1,17 @@
 # WoW Forever Mobile
 
-## Android downloads · .40
+## Android downloads · .41
 
 | APK | Devices |
 | --- | --- |
-| [Standard .40](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.40/WoW-Forever-Mobile-2.4.4-mobile.40-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
-| [Pixel .40](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.40/WoW-Forever-Mobile-2.4.4-mobile.40-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
+| [Standard .41](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.41/WoW-Forever-Mobile-2.4.4-mobile.41-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
+| [Pixel .41](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.41/WoW-Forever-Mobile-2.4.4-mobile.41-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
 
-**Android 10+ · ARM64** · [.40 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.40) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.40/SHA256SUMS)
+**Android 10+ · ARM64** · [.41 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.41) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.41/SHA256SUMS)
 
-**New in .40.** Chat messages to Say and to channels send without an "Interface action failed" error. Text fields such as the mail recipient and subject get your text instead of digits and letters. Update over .34–.39.
+**New in .41.** Messages from full chat reach party, raid, guild and whisper conversations again. Before, the text could disappear after **Send**. Update over .34–.40.
+
+**.40** Say and channel messages send without an "Interface action failed" error, and text fields such as the mail recipient and subject get your text instead of digits and letters.
 
 **.39** A mount in a skill arc summons it, and tapping it again while mounted dismounts.
 
@@ -175,7 +177,7 @@ Fullscreen is on by default. Open **More controls** in the game toolbar to enter
 
 ## Build from source
 
-The release tag contains the source for both .40 APKs. [Source for .40](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.40)
+The release tag contains the source for both .41 APKs. [Source for .41](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.41)
 
 Use JDK 17, Android SDK Platform 36, build-tools 35.0.0, and NDK 27.3.13750724. Point `local.properties` at your Android SDK. For a fresh checkout, build the ARM64 Wine login helper into `app/src/main/assets/wow-session-bridge.exe`. [Helper build and test instructions](tools/wow-session-bridge/README.md)
 
