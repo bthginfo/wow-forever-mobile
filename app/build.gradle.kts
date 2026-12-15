@@ -41,6 +41,11 @@ android {
                 keyAlias = keystoreProperties["keyAlias"].toString()
                 keyPassword = keystoreProperties["keyPassword"].toString()
             }
+            // Android 10 and later check the v2 and v3 signatures. Some installers and download scanners still
+            // look for the JAR signature files and refuse an APK without them, so sign with every scheme.
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
@@ -71,8 +76,8 @@ android {
         buildConfigField("boolean", "XR_BUILD", "false")
         buildConfigField("boolean", "PIXEL_VULKAN_TEST", pixelVulkanTestBuild.toString())
 
-        versionCode = if (pixelVulkanTestBuild) 290 else 286
-        versionName = if (pixelVulkanTestBuild) "2.4.4-mobile.41-pixel.1" else "2.4.4-mobile.41"
+        versionCode = if (pixelVulkanTestBuild) 291 else 287
+        versionName = if (pixelVulkanTestBuild) "2.4.4-mobile.42-pixel.1" else "2.4.4-mobile.42"
 
         buildConfigField("boolean", "GOLD", "false")
         val iconValue = "@mipmap/ic_launcher"
