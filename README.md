@@ -9,7 +9,7 @@
 
 **Android 10+ · ARM64** · [.42 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.42) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.42/SHA256SUMS)
 
-**In development, after .42.** Auto-run, adjustable size and opacity for the touch controls, macros and lower spell ranks on the skill arcs, a **Frame rate** menu with automatic battery saving, and controls that hide while you use a controller. The sections below already describe these features.
+**In development for .43.** Auto-run, adjustable size and opacity for the touch controls, macros and lower spell ranks on the skill arcs, a **Frame rate** menu with automatic battery saving, and controls that hide while you use a controller. The sections below already describe these features.
 
 **New in .42.** The APKs install with package installers that refused .41 with "APK contains no signature files". Messages from full chat reach party, raid, guild and whisper conversations, as in .41. Update over .34–.41.
 
