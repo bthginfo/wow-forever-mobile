@@ -1,9 +1,11 @@
 package app.gamenative.ui.screen.xserver
 
 import android.content.Context
+import android.graphics.RectF
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -12,9 +14,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
@@ -44,6 +49,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -59,15 +66,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.gamenative.R
 import app.gamenative.externaldisplay.IMEInputReceiver
+import app.gamenative.ui.component.InlineKey
+import app.gamenative.ui.component.InlineKeyboard
 import app.gamenative.ui.screen.wow.MobileDiagnosticsDialog
 import app.gamenative.ui.screen.wow.usesTabletLayout
 import com.winlator.xserver.XKeycode
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 private val overlayBackground = Color(0xEB191610)
 private val overlayBorder = Color(0xB2977846)
 private val overlayAccent = Color(0xFFEAC783)
 private val overlayText = Color(0xFFF5E5C9)
+private val socialShortcuts = listOf(
+    R.string.mobile_friends to XKeycode.KEY_END,
+    R.string.mobile_guild to XKeycode.KEY_PRIOR,
+    R.string.mobile_group_finder to XKeycode.KEY_NEXT,
+)
 
 @Composable
 internal fun BoxScope.MobileGameOverlay(
@@ -80,23 +95,24 @@ internal fun BoxScope.MobileGameOverlay(
     loginFailed: Boolean,
     browserConnectionStalled: Boolean,
     onRetryBrowserLogin: () -> Unit,
+    gameSurfaceBounds: () -> RectF?,
 ) {
     if (!visible || receiver == null) return
     DisposableEffect(controls, receiver, canPlayWithTouch) {
         onDispose {
-            if (controls.chatting) {
-                controls.closeChat()
-                receiver.hideKeyboard()
-            }
+            controls.closeChat()
+            controls.showChatFullscreen(false)
             controls.closeHudEditor()
             controls.releaseAll()
         }
     }
     val playing = controls.playing && canPlayWithTouch
     val chatting = playing && controls.chatting
+    val chatFullscreen = playing && controls.chatFullscreen
     val editor = controls.hudEditor.takeIf { playing }
     val editingControls = editor == MobileHudEditor.Controls
     var showMenu by remember { mutableStateOf(false) }
+    var showSocial by remember { mutableStateOf(false) }
     var showDiagnostics by remember { mutableStateOf(false) }
     var showSensitivity by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -109,7 +125,7 @@ internal fun BoxScope.MobileGameOverlay(
     }
     SideEffect { controls.lookSensitivity = sensitivity }
 
-    val compactToolbar = toolbarMinimized && playing && !chatting && editor == null
+    val compactToolbar = toolbarMinimized && playing && !chatting && !chatFullscreen && editor == null
     fun setToolbarMinimized(minimized: Boolean) {
         toolbarMinimized = minimized
         preferences.edit().putBoolean("toolbar_minimized", minimized).apply()
@@ -123,11 +139,11 @@ internal fun BoxScope.MobileGameOverlay(
         controls.closeHudEditor(save)
     }
 
-    BackHandler(enabled = editor != null) { finishEditor(save = false) }
+    BackHandler(enabled = editor != null) { finishEditor(save = !editingControls) }
 
-    fun finishChat(send: Boolean) {
-        controls.closeChat(send)
-        receiver.hideKeyboard()
+    fun composeMessage() {
+        controls.setChatActive(true)
+        controls.showChatKeyboard(true)
     }
 
     val density = LocalDensity.current
@@ -142,8 +158,81 @@ internal fun BoxScope.MobileGameOverlay(
     val topMargin = with(density) { 5.dp.toPx() }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     var toolbar by remember { mutableStateOf(IntSize.Zero) }
+    var overlayTop by remember(chatFullscreen) { mutableFloatStateOf(Float.NaN) }
+    var composerTop by remember(chatFullscreen) { mutableFloatStateOf(Float.NaN) }
+    var lastChatHeight by remember(chatFullscreen) { mutableIntStateOf(-1) }
+    LaunchedEffect(chatFullscreen, composerTop, overlayTop, viewport) {
+        if (!chatFullscreen || !composerTop.isFinite() || !overlayTop.isFinite() || viewport.height <= 0) return@LaunchedEffect
+        // Coalesce composer changes before resizing the game's chat history.
+        delay(40)
+        val bounds = gameSurfaceBounds()
+        val gameHeight = bounds?.height()?.takeIf { it > 0f } ?: viewport.height.toFloat()
+        val gameTop = bounds?.top ?: 0f
+        val bottom = ((composerTop - overlayTop - gameTop) / gameHeight * 1000f).roundToInt().coerceIn(0, 1000)
+        if (bottom != lastChatHeight && controls.transferChat("h" + bottom.toString().padStart(4, '0'), receiver::typeText)) {
+            lastChatHeight = bottom
+        }
+    }
 
-    Box(Modifier.matchParentSize().onSizeChanged { viewport = it }) {
+    val chatPosition = if (chatFullscreen) Modifier.onGloballyPositioned { overlayTop = it.positionInWindow().y } else Modifier
+    Box(Modifier.matchParentSize().onSizeChanged { viewport = it }.then(chatPosition)) {
+        if (controls.savingArc) {
+            Box(
+                Modifier.align(Alignment.Center).fillMaxWidth(.66f).fillMaxHeight(.48f)
+                    .background(Color(0xFF191610), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(stringResource(R.string.mobile_arc_saving), color = overlayText)
+            }
+            return@Box
+        }
+        if (chatFullscreen || chatting) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth(.95f)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .padding(bottom = 6.dp),
+            ) {
+                MobileFullscreenChatInput(
+                    modifier = Modifier.onGloballyPositioned { composerTop = it.positionInWindow().y },
+                    keyboardVisible = controls.chatKeyboardVisible,
+                    onKeyboardVisibility = controls::showChatKeyboard,
+                    clipboardText = receiver::clipboardText,
+                    onFocusChanged = controls::focusChatComposer,
+                    onSend = { packet -> controls.transferChat(packet, receiver::typeText) },
+                    onClose = { if (chatFullscreen) controls.showChatFullscreen(false) else controls.closeChat() },
+                )
+            }
+            return@Box
+        }
+        if (controls.guestKeyboardVisible) {
+            Surface(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(.95f).safeDrawingPadding(),
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF151E2B),
+            ) {
+                Column {
+                    IconButton(onClick = { controls.showGuestKeyboard(false) }, modifier = Modifier.align(Alignment.End)) {
+                        Icon(Icons.Filled.KeyboardHide, stringResource(R.string.mobile_keyboard_hide))
+                    }
+                    InlineKeyboard(
+                        onText = receiver::typeText,
+                        allowGerman = false,
+                        showTab = true,
+                        onKey = { key ->
+                            when (key) {
+                                InlineKey.BACKSPACE -> controls.tap(XKeycode.KEY_BKSP)
+                                InlineKey.ENTER -> controls.tap(XKeycode.KEY_ENTER)
+                                InlineKey.PASTE -> receiver.pasteFromClipboard()
+                                InlineKey.LEFT -> controls.tap(XKeycode.KEY_LEFT)
+                                InlineKey.RIGHT -> controls.tap(XKeycode.KEY_RIGHT)
+                                InlineKey.TAB -> controls.tap(XKeycode.KEY_TAB)
+                            }
+                        },
+                    )
+                }
+            }
+            return@Box
+        }
         val activePositions = if (editingControls) draftPositions else positions
         val safeArea = Rect(left, top, viewport.width - right, viewport.height - bottom)
         val layout = remember(viewport, safeArea, activePositions, tabletDensity) {
@@ -152,27 +241,27 @@ internal fun BoxScope.MobileGameOverlay(
                 positions = activePositions, tabletDensity = tabletDensity,
             )
         }
-        val toolbarSize = if (compactToolbar) with(density) { 48.dp.roundToPx().let { IntSize(it, it) } } else toolbar
+        val toolbarSize = toolbar
         val defaultToolbar = Rect(
             Offset(safeArea.center.x - toolbarSize.width / 2f, top + topMargin),
             Size(toolbarSize.width.toFloat(), toolbarSize.height.toFloat()),
         )
         val toolbarBounds = safeArea.placeMobileHudElement(defaultToolbar, activePositions[MobileHudElement.Toolbar])
 
-        if (playing && !chatting && editor != MobileHudEditor.Skills && viewport != IntSize.Zero) {
+        if (playing && !chatting && !chatFullscreen && editor != MobileHudEditor.Skills && viewport != IntSize.Zero) {
             SideEffect { controls.updateLayout(layout) }
             MobileControlSurface(controls, layout, editingControls)
         }
 
-        if (editor != MobileHudEditor.Skills) {
-            val toolbarModifier = if (playing && !chatting && safeArea.width > 0f) {
+        if (editor != MobileHudEditor.Skills && !chatting && !chatFullscreen) {
+            val toolbarModifier = if (playing && !chatting && !chatFullscreen && safeArea.width > 0f) {
                 Modifier.align(Alignment.TopCenter)
                     .absoluteOffset {
                         val centeredLeft = (viewport.width - toolbarSize.width) / 2f
                         IntOffset((toolbarBounds.left - centeredLeft).roundToInt(), toolbarBounds.top.roundToInt())
                     }
                     .widthIn(max = with(density) { safeArea.width.toDp() })
-                    .onSizeChanged { if (!compactToolbar) toolbar = it }
+                    .onSizeChanged { toolbar = it }
             } else {
                 Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 5.dp)
                     .onSizeChanged { toolbar = it }
@@ -186,8 +275,10 @@ internal fun BoxScope.MobileGameOverlay(
                 shadowElevation = 3.dp,
             ) {
                 if (compactToolbar) {
-                    IconButton(onClick = { setToolbarMinimized(false) }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.mobile_expand_toolbar), tint = overlayAccent)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { setToolbarMinimized(false) }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.mobile_expand_toolbar), tint = overlayAccent)
+                        }
                     }
                     return@Surface
                 }
@@ -195,33 +286,32 @@ internal fun BoxScope.MobileGameOverlay(
                     modifier = Modifier.padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (chatting) {
-                        ToolbarText(R.string.keyboard, Icons.Filled.Keyboard) {
-                            controls.tap(XKeycode.KEY_F8, modified = true)
-                            receiver.showKeyboard { finishChat(send = true) }
-                        }
-                        ToolbarText(R.string.mobile_paste, Icons.Filled.ContentPaste) { receiver.pasteFromClipboard(chat = true) }
-                        ToolbarText(R.string.mobile_chat_send, accent = true) { finishChat(send = true) }
-                        ToolbarText(android.R.string.cancel) { finishChat(send = false) }
-                    } else if (playing) {
+                    if (playing) {
                         Row(
                             modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ToolbarText(R.string.mobile_chat, Icons.Filled.ChatBubbleOutline, accent = true, enabled = !editingControls) {
-                                controls.setChatActive(true)
-                                controls.tap(XKeycode.KEY_F8, modified = true)
-                                receiver.showKeyboard { finishChat(send = true) }
+                            ToolbarText(R.string.mobile_character, enabled = !editingControls) { controls.tap(XKeycode.KEY_F3, modified = true) }
+                            Box {
+                                ToolbarText(R.string.mobile_social, enabled = !editingControls) { showSocial = true }
+                                DropdownMenu(expanded = showSocial, onDismissRequest = { showSocial = false }) {
+                                    for ((label, key) in socialShortcuts) {
+                                        DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
+                                            showSocial = false
+                                            controls.tap(key, modified = true)
+                                        })
+                                    }
+                                }
                             }
                             ToolbarText(R.string.mobile_bags, enabled = !editingControls) { controls.tap(XKeycode.KEY_F9, modified = true) }
                             ToolbarText(R.string.mobile_map, enabled = !editingControls) { controls.tap(XKeycode.KEY_F11, modified = true) }
-                            ToolbarText(R.string.mobile_character, enabled = !editingControls) { controls.tap(XKeycode.KEY_F3, modified = true) }
+                            ToolbarText(R.string.mobile_professions, enabled = !editingControls) { controls.tap(XKeycode.KEY_INSERT, modified = true) }
                             ToolbarText(R.string.mobile_talents, enabled = !editingControls) { controls.tap(XKeycode.KEY_F4, modified = true) }
                             ToolbarText(R.string.mobile_quests, enabled = !editingControls) { controls.tap(XKeycode.KEY_F5, modified = true) }
                             ToolbarText(R.string.mobile_spellbook, enabled = !editingControls) { controls.tap(XKeycode.KEY_F6, modified = true) }
                         }
                     } else {
-                        ToolbarText(R.string.keyboard, Icons.Filled.Keyboard, onClick = receiver::showKeyboard)
+                        ToolbarText(R.string.keyboard, Icons.Filled.Keyboard) { controls.showGuestKeyboard(true) }
                         ToolbarText(R.string.mobile_paste, Icons.Filled.ContentPaste) { receiver.pasteFromClipboard() }
                     }
 
@@ -239,13 +329,13 @@ internal fun BoxScope.MobileGameOverlay(
                         }
                     }
 
-                    if (playing && !chatting && editor == null) {
+                    if (playing && !chatting && !chatFullscreen && editor == null) {
                         IconButton(onClick = { setToolbarMinimized(true) }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.mobile_collapse_toolbar))
                         }
                     }
 
-                    if (!chatting) Box {
+                    if (!chatting && !chatFullscreen) Box {
                         IconButton(onClick = { showMenu = true }, modifier = Modifier.size(44.dp), enabled = !editingControls) {
                             Icon(Icons.Filled.MoreVert, stringResource(R.string.mobile_more))
                         }
@@ -265,6 +355,14 @@ internal fun BoxScope.MobileGameOverlay(
                                 DropdownMenuItem(text = { Text(stringResource(R.string.mobile_arrange_skills)) }, onClick = {
                                     showMenu = false
                                     controls.openHudEditor(MobileHudEditor.Skills)
+                                })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.mobile_collections)) }, onClick = {
+                                    showMenu = false
+                                    controls.tap(XKeycode.KEY_DEL, modified = true)
+                                })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.mobile_frame_limit)) }, onClick = {
+                                    showMenu = false
+                                    controls.tap(XKeycode.KEY_F, modified = true)
                                 })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.mobile_camera_sensitivity)) }, onClick = {
                                     showMenu = false
@@ -292,6 +390,34 @@ internal fun BoxScope.MobileGameOverlay(
                                 showDiagnostics = true
                             })
                         }
+                    }
+                }
+            }
+        }
+
+        if (playing && editor == null && !safeArea.isEmpty) {
+            val gameWidth = viewport.width.toFloat()
+            val gameHeight = viewport.height.toFloat()
+            // Match the managed dock in ForeverTouchChat.lua and stay inside safe areas.
+            val end = minOf(gameWidth * .28f, gameHeight * .34f) + maxOf(gameWidth * .045f, gameHeight * .14f) +
+                gameHeight * .01f
+            val center = gameHeight * .191f
+            val height = 40.dp
+            val halfHeight = with(density) { height.toPx() / 2 }
+            val x = maxOf(end, right)
+            val y = maxOf(center - halfHeight, top)
+            Surface(
+                modifier = Modifier.align(Alignment.TopEnd)
+                    .absoluteOffset { IntOffset(-x.roundToInt(), y.roundToInt()) }
+                    .widthIn(max = with(density) { (gameWidth - x - left).coerceAtLeast(0f).toDp() }),
+                color = Color(0x72151E2B),
+                contentColor = Color(0xFFF0F5FF),
+                shape = RoundedCornerShape(22.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ChatDockButton(R.string.mobile_chat, Icons.Filled.Edit, compact = true, onClick = ::composeMessage)
+                    ChatDockButton(R.string.mobile_chat_fullscreen, Icons.Filled.Fullscreen, compact = true) {
+                        controls.showChatFullscreen(true)
                     }
                 }
             }
@@ -365,6 +491,13 @@ internal fun BoxScope.MobileGameOverlay(
 }
 
 @Composable
+private fun ChatDockButton(label: Int, icon: ImageVector, compact: Boolean = false, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(if (compact) 40.dp else 44.dp)) {
+        Icon(icon, stringResource(label), modifier = Modifier.size(if (compact) 18.dp else 19.dp))
+    }
+}
+
+@Composable
 private fun ToolbarText(
     label: Int,
     icon: ImageVector? = null,
@@ -415,8 +548,9 @@ private fun BoxScope.MobileHudEditorBar(
             )
             Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 ToolbarText(R.string.mobile_layout_default, onClick = onReset)
-                ToolbarText(android.R.string.cancel, onClick = onCancel)
-                ToolbarText(R.string.mobile_layout_save, accent = true, onClick = onSave)
+                val skills = editor == MobileHudEditor.Skills
+                ToolbarText(if (skills) R.string.mobile_layout_discard else android.R.string.cancel, onClick = onCancel)
+                ToolbarText(if (skills) R.string.mobile_layout_done else R.string.mobile_layout_save, accent = true, onClick = onSave)
             }
         }
     }
@@ -456,52 +590,66 @@ private fun BoxScope.MobileControlSurface(controls: MobileTouchControls, layout:
     val jumpLabel = stringResource(R.string.mobile_jump)
     val targetLabel = stringResource(R.string.mobile_target)
     val interactLabel = stringResource(R.string.mobile_interact)
+    // Measured once per label set: the canvas redraws for every stick movement, which should only move shapes.
+    val shortcutText = remember(measurer, jumpLabel, targetLabel, interactLabel) {
+        val style = TextStyle(color = overlayText, fontSize = 12.sp, textAlign = TextAlign.Center)
+        mapOf(
+            MobileShortcut.Jump to measurer.measure("↑\n$jumpLabel", style),
+            MobileShortcut.Target to measurer.measure(targetLabel, style),
+            MobileShortcut.Interact to measurer.measure(interactLabel, style),
+        )
+    }
+    val cameraText = remember(measurer, cameraLabel) {
+        measurer.measure("↔  $cameraLabel", TextStyle(color = overlayText.copy(alpha = .84f), fontSize = 11.sp))
+    }
 
     Canvas(Modifier.matchParentSize()) {
         if (layout.stick.width <= 0f) return@Canvas
         val radius = layout.stick.width / 2f
+        val zone = layout.stickZone
+        // The base follows the thumb within the stick's touch area, so a slightly missed touch still feels centered.
         val center = controls.stickAnchor?.let {
             val inset = radius * .70f
+            val bounds = if (zone.width > inset * 2f && zone.height > inset * 2f) zone else layout.stick
             Offset(
-                it.x.coerceIn(layout.stick.left + inset, layout.stick.right - inset),
-                it.y.coerceIn(layout.stick.top + inset, layout.stick.bottom - inset),
+                it.x.coerceIn(bounds.left + inset, bounds.right - inset),
+                it.y.coerceIn(bounds.top + inset, bounds.bottom - inset),
             )
         } ?: layout.stick.center
         val outline = Stroke(1.dp.toPx())
         val rim = if (editing) overlayAccent else overlayBorder
+        val active = controls.stickAnchor != null
         drawCircle(
             brush = Brush.radialGradient(listOf(Color(0x861A140D), Color(0xC21D1911)), center, radius),
             radius = radius,
             center = center,
+            alpha = if (active) 1f else .86f,
         )
-        drawCircle(rim, radius, center, style = outline)
+        drawCircle(if (active) overlayAccent.copy(alpha = .9f) else rim, radius, center, style = outline)
         drawCircle(rim.copy(alpha = .28f), radius * .88f, center, style = outline)
         drawCircle(
-            color = overlayAccent.copy(alpha = .72f),
+            color = overlayAccent.copy(alpha = if (active) .9f else .72f),
             radius = radius * .36f,
             center = center + controls.stickPosition * (radius * .53f),
         )
-        val labels = mapOf(MobileShortcut.Jump to jumpLabel, MobileShortcut.Target to targetLabel, MobileShortcut.Interact to interactLabel)
+        val pressed = controls.pressedShortcuts
         for ((shortcut, bounds) in layout.shortcuts) {
             val rounding = CornerRadius(bounds.height / 2f)
+            val down = shortcut in pressed
             drawRoundRect(
-                overlayBackground.copy(alpha = .76f),
+                if (down) overlayAccent.copy(alpha = .42f) else overlayBackground.copy(alpha = .76f),
                 topLeft = bounds.topLeft,
                 size = bounds.size,
                 cornerRadius = rounding,
             )
             drawRoundRect(
-                rim,
+                if (down) overlayAccent else rim,
                 topLeft = bounds.topLeft,
                 size = bounds.size,
                 cornerRadius = rounding,
                 style = outline,
             )
-            val label = labels.getValue(shortcut)
-            val text = measurer.measure(
-                if (shortcut == MobileShortcut.Jump) "↑\n$label" else label,
-                TextStyle(color = overlayText, fontSize = 12.sp, textAlign = TextAlign.Center),
-            )
+            val text = shortcutText.getValue(shortcut)
             drawText(text, topLeft = bounds.center - Offset(text.size.width / 2f, text.size.height / 2f))
         }
         val cameraCorner = CornerRadius(layout.camera.height * .36f)
@@ -511,8 +659,7 @@ private fun BoxScope.MobileControlSurface(controls: MobileTouchControls, layout:
             size = layout.camera.size,
             cornerRadius = cameraCorner,
         )
-        val cameraMark = measurer.measure("↔  $cameraLabel", TextStyle(color = overlayText.copy(alpha = .84f), fontSize = 11.sp))
-        drawText(cameraMark, topLeft = layout.camera.center - Offset(cameraMark.size.width / 2f, cameraMark.size.height / 2f))
+        drawText(cameraText, topLeft = layout.camera.center - Offset(cameraText.size.width / 2f, cameraText.size.height / 2f))
         drawRoundRect(
             if (controls.cameraHeld) overlayAccent else rim,
             topLeft = layout.camera.topLeft,

@@ -1,5 +1,6 @@
 package app.gamenative.ui.screen.xserver
 
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import androidx.compose.runtime.getValue
@@ -24,15 +25,28 @@ internal class MobileTouchControls(private val touchSlop: Float) {
         private set
     var cameraHeld by mutableStateOf(false)
         private set
+    var pressedShortcuts by mutableStateOf(emptySet<MobileShortcut>())
+        private set
     var chatting by mutableStateOf(false)
         private set
+    var chatFullscreen by mutableStateOf(false)
+        private set
+    var chatKeyboardVisible by mutableStateOf(false)
+        private set
+    var guestKeyboardVisible by mutableStateOf(false)
+        private set
+    var chatComposerFocused = false
+        private set
     var hudEditor by mutableStateOf<MobileHudEditor?>(null)
+        private set
+    var savingArc by mutableStateOf(false)
         private set
     var lookSensitivity = 1f
     private val cameraSlop = (touchSlop * .35f).coerceAtLeast(1f)
 
     private var server: XServer? = null
     private var touchpad: TouchpadView? = null
+    private var saveArc: ((request: () -> Unit, complete: (Boolean) -> Unit) -> Unit)? = null
     private var layout: MobileLayout? = null
     private var stickId = NO_POINTER
     private var cameraId = NO_POINTER
@@ -45,10 +59,15 @@ internal class MobileTouchControls(private val touchSlop: Float) {
     private var editorPointer = NO_POINTER
     private var heldKeys = 0
 
-    fun attach(server: XServer, touchpad: TouchpadView) {
+    fun attach(
+        server: XServer,
+        touchpad: TouchpadView,
+        saveArc: ((request: () -> Unit, complete: (Boolean) -> Unit) -> Unit)? = null,
+    ) {
         releaseAll()
         this.server = server
         this.touchpad = touchpad
+        this.saveArc = saveArc
     }
 
     fun updateLayout(layout: MobileLayout) {
@@ -70,6 +89,9 @@ internal class MobileTouchControls(private val touchSlop: Float) {
 
     fun useLoginControls() {
         if (!playing) return
+        if (chatting) closeChat()
+        showChatFullscreen(false)
+        showGuestKeyboard(false)
         closeHudEditor()
         releaseAll()
         touchpad?.cancelTouchInput()
@@ -81,16 +103,59 @@ internal class MobileTouchControls(private val touchSlop: Float) {
         releaseAll()
         touchpad?.cancelTouchInput()
         chatting = active
+        if (!active) {
+            chatKeyboardVisible = false
+            chatComposerFocused = false
+        }
     }
 
-    fun closeChat(send: Boolean = false) {
-        if (!chatting) return
-        setChatActive(false)
-        tap(if (send) XKeycode.KEY_ENTER else XKeycode.KEY_ESC)
+    fun closeChat() {
+        if (chatting) setChatActive(false)
+    }
+
+    fun showChatFullscreen(active: Boolean) {
+        if (chatFullscreen == active || !playing || chatting || hudEditor != null) return
+        releaseAll()
+        touchpad?.cancelTouchInput()
+        chatFullscreen = active
+        if (!active) {
+            chatComposerFocused = false
+            chatKeyboardVisible = false
+        }
+        tap(if (active) XKeycode.KEY_M else XKeycode.KEY_C, modified = true)
+    }
+
+    fun focusChatComposer(focused: Boolean) {
+        chatComposerFocused = (chatFullscreen || chatting) && focused
+    }
+
+    fun showChatKeyboard(visible: Boolean) {
+        chatKeyboardVisible = visible && (chatFullscreen || chatting)
+    }
+
+    fun showGuestKeyboard(visible: Boolean) {
+        if (visible == guestKeyboardVisible) return
+        if (visible) {
+            closeChat()
+            showChatFullscreen(false)
+        }
+        releaseAll()
+        touchpad?.cancelTouchInput()
+        guestKeyboardVisible = visible
+    }
+
+    fun transferChat(packet: String, type: (String) -> Unit): Boolean {
+        if (!playing || (!chatFullscreen && !chatting) || server == null) return false
+        tap(XKeycode.KEY_U, modified = true)
+        type(if (chatting && packet.startsWith('m')) "c" + packet.drop(1) else packet)
+        // The add-on only places a message. A real Enter sends it, which Say, Yell and channels require, and goes
+        // to a WoW text field such as a mail recipient when one has focus.
+        if (packet.startsWith('m')) tap(XKeycode.KEY_ENTER)
+        return true
     }
 
     fun openHudEditor(editor: MobileHudEditor) {
-        if (!playing || chatting || hudEditor != null) return
+        if (!playing || chatting || chatFullscreen || hudEditor != null) return
         releaseAll()
         touchpad?.cancelTouchInput()
         hudEditor = editor
@@ -98,16 +163,44 @@ internal class MobileTouchControls(private val touchSlop: Float) {
     }
 
     fun resetSkillsEditor() {
-        if (hudEditor == MobileHudEditor.Skills) tap(XKeycode.KEY_HOME, modified = true)
+        if (hudEditor == MobileHudEditor.Skills && !savingArc) tap(XKeycode.KEY_HOME, modified = true)
     }
 
-    fun closeHudEditor(save: Boolean = false) {
+    fun closeHudEditor(save: Boolean = true) {
         val editor = hudEditor ?: return
+        if (savingArc) return
         releaseAll()
         if (editor == MobileHudEditor.Skills) {
+            val persist = saveArc
+            if (save && persist != null) {
+                val game = server ?: return
+                savingArc = true
+                persist({ tap(XKeycode.KEY_F1, modified = true) }) { saved ->
+                    if (server === game) {
+                        // Done always leaves the editor. Without the launcher's copy, the add-on keeps the edits and
+                        // saves them with an interface reload.
+                        tap(if (saved) XKeycode.KEY_J else XKeycode.KEY_K, modified = true)
+                        hudEditor = null
+                        savingArc = false
+                    }
+                }
+                return
+            }
             tap(if (save) XKeycode.KEY_F1 else XKeycode.KEY_F2, modified = true)
         }
         hudEditor = null
+    }
+
+    fun onBackgrounding() {
+        if (hudEditor == MobileHudEditor.Skills) {
+            closeHudEditor(save = true)
+            return
+        }
+        releaseAll()
+        if (saveArc == null && playing && !chatting && !chatFullscreen && hudEditor == null) {
+            // The add-on ignores this shortcut unless there are changes to save.
+            tap(XKeycode.KEY_F1, modified = true)
+        }
     }
 
     fun releaseAll() {
@@ -118,16 +211,23 @@ internal class MobileTouchControls(private val touchSlop: Float) {
         gamePointers.clear()
         stickId = NO_POINTER
         cameraId = NO_POINTER
-        shortcutPointers.clear()
+        for (pointer in shortcutPointers.keys.toList()) releaseShortcut(pointer)
         cameraStarted = false
     }
 
     fun detach() {
-        closeHudEditor()
+        if (saveArc == null) closeHudEditor()
         releaseAll()
         server = null
         touchpad = null
+        saveArc = null
+        hudEditor = null
+        savingArc = false
         chatting = false
+        chatFullscreen = false
+        chatComposerFocused = false
+        chatKeyboardVisible = false
+        guestKeyboardVisible = false
     }
 
     fun tap(key: XKeycode, modified: Boolean = false) {
@@ -149,6 +249,7 @@ internal class MobileTouchControls(private val touchSlop: Float) {
 
     fun route(event: MotionEvent): Boolean {
         if (!playing || touchpad == null) return false
+        if (savingArc) return true
         when (hudEditor) {
             MobileHudEditor.Controls -> return true
             MobileHudEditor.Skills -> {
@@ -157,12 +258,16 @@ internal class MobileTouchControls(private val touchSlop: Float) {
             }
             null -> Unit
         }
-        val geometry = layout ?: return false
         if (event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) return false
+        if (chatFullscreen || guestKeyboardVisible) {
+            routeEditorPointer(event)
+            return true
+        }
         if (chatting) {
             routeChat(event)
             return true
         }
+        val geometry = layout ?: return false
 
         val index = event.actionIndex
         val pointerId = event.getPointerId(index)
@@ -173,10 +278,7 @@ internal class MobileTouchControls(private val touchSlop: Float) {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) releaseAll()
                 when {
                     geometry.stick.contains(position) -> {
-                        if (stickId == NO_POINTER) {
-                            stickId = pointerId
-                            stickAnchor = position
-                        }
+                        if (stickId == NO_POINTER) beginStick(pointerId, position)
                     }
                     geometry.camera.contains(position) -> {
                         if (cameraId == NO_POINTER) {
@@ -188,13 +290,16 @@ internal class MobileTouchControls(private val touchSlop: Float) {
                     }
                     else -> {
                         val shortcut = geometry.shortcutAt(position)
-                        if (shortcut != null) {
-                            shortcutPointers[pointerId] = shortcut
-                        } else {
-                            // Release right-drag before clicking a different target or UI button.
-                            stopCamera()
-                            gamePointers.add(pointerId)
-                            forward(event)
+                        when {
+                            shortcut != null -> pressShortcut(pointerId, shortcut)
+                            // A thumb that lands just beside the stick moves instead of clicking the world.
+                            stickId == NO_POINTER && geometry.stickZone.contains(position) -> beginStick(pointerId, position)
+                            else -> {
+                                // Release right-drag before clicking a different target or UI button.
+                                stopCamera()
+                                gamePointers.add(pointerId)
+                                forward(event)
+                            }
                         }
                     }
                 }
@@ -222,11 +327,8 @@ internal class MobileTouchControls(private val touchSlop: Float) {
                         }
                     }
                     else -> {
-                        val shortcut = shortcutPointers.remove(pointerId)
-                        if (shortcut != null && event.flags and MotionEvent.FLAG_CANCELED == 0 &&
-                            geometry.shortcutAt(position) == shortcut
-                        ) {
-                            tap(shortcut.key, shortcut.modified)
+                        if (pointerId in shortcutPointers) {
+                            releaseShortcut(pointerId)
                         } else if (pointerId in gamePointers) {
                             forward(event)
                             gamePointers.remove(pointerId)
@@ -292,6 +394,27 @@ internal class MobileTouchControls(private val touchSlop: Float) {
             }
             MotionEvent.ACTION_CANCEL -> releaseAll()
         }
+    }
+
+    private fun beginStick(pointerId: Int, position: Offset) {
+        stickId = pointerId
+        stickAnchor = position
+    }
+
+    // Buttons act on touch-down like a game pad. Jump stays held so the character keeps rising while swimming or
+    // flying; the other shortcuts are single presses of their add-on bindings.
+    private fun pressShortcut(pointerId: Int, shortcut: MobileShortcut) {
+        if (shortcutPointers.containsValue(shortcut)) return
+        shortcutPointers[pointerId] = shortcut
+        pressedShortcuts = pressedShortcuts + shortcut
+        touchpad?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        if (shortcut.held) server?.injectKeyPress(shortcut.key, 0, false) else tap(shortcut.key, shortcut.modified)
+    }
+
+    private fun releaseShortcut(pointerId: Int) {
+        val shortcut = shortcutPointers.remove(pointerId) ?: return
+        pressedShortcuts = pressedShortcuts - shortcut
+        if (shortcut.held) server?.injectKeyRelease(shortcut.key)
     }
 
     private fun moveStick(position: Offset, radius: Float) {
@@ -384,14 +507,38 @@ internal fun movementKeys(x: Float, y: Float, previous: Int = 0): Int {
     return keys
 }
 
-internal enum class MobileShortcut(val key: XKeycode, val element: MobileHudElement, val modified: Boolean = true) {
-    Jump(XKeycode.KEY_SPACE, MobileHudElement.Jump, false),
+internal enum class MobileShortcut(
+    val key: XKeycode,
+    val element: MobileHudElement,
+    val modified: Boolean = true,
+    val held: Boolean = false,
+) {
+    Jump(XKeycode.KEY_SPACE, MobileHudElement.Jump, modified = false, held = true),
     Target(XKeycode.KEY_F12, MobileHudElement.Target),
     Interact(XKeycode.KEY_F10, MobileHudElement.Interact),
 }
 
-internal data class MobileLayout(val stick: Rect, val camera: Rect, val shortcuts: Map<MobileShortcut, Rect>) {
+internal data class MobileLayout(
+    val stick: Rect,
+    val camera: Rect,
+    val shortcuts: Map<MobileShortcut, Rect>,
+    /** Where a touch starts the stick. Camera and shortcut bounds inside it keep their own touches. */
+    val stickZone: Rect = stick,
+) {
     fun shortcutAt(position: Offset) = shortcuts.entries.firstOrNull { it.value.contains(position) }?.key
+
+    /** Widens the stick's touch area toward the screen edges and the middle, but not up into the left skill arc. */
+    fun withStickZone(safeArea: Rect): MobileLayout {
+        if (safeArea.isEmpty || stick.isEmpty) return copy(stickZone = stick)
+        val reach = stick.width * STICK_ZONE_REACH
+        val zone = Rect(
+            maxOf(safeArea.left, stick.left - reach),
+            maxOf(safeArea.top, stick.top - stick.height * STICK_ZONE_RISE),
+            minOf(safeArea.right, stick.right + reach),
+            minOf(safeArea.bottom, stick.bottom + reach),
+        )
+        return copy(stickZone = zone)
+    }
 
     companion object {
         fun fit(
@@ -410,7 +557,7 @@ internal data class MobileLayout(val stick: Rect, val camera: Rect, val shortcut
             } else {
                 forPhone(safeArea)
             }
-            if (positions.isEmpty()) return defaults
+            if (positions.isEmpty()) return defaults.withStickZone(safeArea)
 
             fun place(element: MobileHudElement, bounds: Rect) =
                 safeArea.placeMobileHudElement(bounds, positions[element])
@@ -419,7 +566,7 @@ internal data class MobileLayout(val stick: Rect, val camera: Rect, val shortcut
                 stick = place(MobileHudElement.Movement, defaults.stick),
                 camera = place(MobileHudElement.Camera, defaults.camera),
                 shortcuts = defaults.shortcuts.mapValues { (shortcut, bounds) -> place(shortcut.element, bounds) },
-            )
+            ).withStickZone(safeArea)
         }
 
         private fun forPhone(safeArea: Rect): MobileLayout {
@@ -475,6 +622,9 @@ internal data class MobileLayout(val stick: Rect, val camera: Rect, val shortcut
         }
     }
 }
+
+private const val STICK_ZONE_REACH = .5f
+private const val STICK_ZONE_RISE = .08f
 
 private fun MotionEvent.position(index: Int) = Offset(getX(index), getY(index))
 

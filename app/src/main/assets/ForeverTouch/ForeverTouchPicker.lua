@@ -21,6 +21,7 @@ function addon.createSlotPicker(parent)
 
     local choices, page, onSelect = {}, 1, nil
     local currentKind = "spell"
+    local assigned
     local rows = {}
     local function control(text, width, x, y, handler)
         local button = CreateFrame("Button", nil, picker, "UIPanelButtonTemplate")
@@ -41,7 +42,17 @@ function addon.createSlotPicker(parent)
     local pages = picker:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     pages:SetPoint("BOTTOM", picker, "BOTTOM", 0, 19)
 
-    local previous, nextPage, spellTab, itemTab
+    local categories = {
+        { kind = "spell", label = german and "Zauberbuch" or "Spellbook", choices = Actions.spellChoices,
+            empty = german and "Keine aktiven Zauber im Zauberbuch." or "No active spells in your spellbook." },
+        { kind = "profession", label = german and "Berufe" or "Professions", choices = Actions.professionChoices,
+            empty = german and "Keine aktiven Berufsaktionen gelernt." or "No learned profession actions." },
+        { kind = "mount", label = german and "Reittiere" or "Mounts", choices = Actions.mountChoices,
+            empty = german and "Noch keine Reittiere gesammelt." or "No collected mounts yet." },
+        { kind = "item", label = german and "Taschen" or "Bags", choices = Actions.itemChoices,
+            empty = german and "Keine benutzbaren Gegenstände in den Taschen." or "No usable items in your bags." },
+    }
+    local previous, nextPage
     local function render()
         local total = math.max(1, math.ceil(#choices / PAGE_SIZE))
         page = math.min(page, total)
@@ -50,33 +61,49 @@ function addon.createSlotPicker(parent)
             row.binding = choice
             if choice then
                 row.icon:SetTexture(choice.icon or Actions.texture(choice, {}))
+                local isAssigned = assigned and assigned.kind == choice.kind and assigned.id == choice.id
                 row.label:SetText(choice.name)
+                row.background:SetColorTexture(isAssigned and .58 or .34, isAssigned and .44 or .27, .17, isAssigned and .85 or .38)
             end
             row:SetShown(choice ~= nil)
         end
         previous:SetEnabled(page > 1)
         nextPage:SetEnabled(page < total)
-        spellTab:SetEnabled(currentKind ~= "spell")
-        itemTab:SetEnabled(currentKind ~= "item")
+        for _, category in ipairs(categories) do
+            local active = currentKind == category.kind
+            category.button:SetEnabled(not active)
+            if active then empty:SetText(category.empty) end
+        end
         pages:SetText(total > 1 and string.format("%d / %d", page, total) or "")
-        empty:SetText(currentKind == "spell"
-            and (german and "Keine aktiven Zauber im Zauberbuch." or "No active spells in your spellbook.")
-            or (german and "Keine benutzbaren Gegenstände in den Taschen." or "No usable items in your bags."))
         empty:SetShown(#choices == 0)
     end
 
-    local function showCategory(kind)
-        currentKind, page = kind, 1
-        if kind == "spell" then
-            choices = Actions.spellChoices()
-        else
-            choices = Actions.itemChoices()
+    local function showCategory(kind, locate, requireMatch)
+        for _, category in ipairs(categories) do
+            if kind == category.kind then
+                local entries = category.choices()
+                local target
+                if locate and assigned then
+                    for index, choice in ipairs(entries) do
+                        if choice.kind == assigned.kind and choice.id == assigned.id then
+                            target = math.ceil(index / PAGE_SIZE)
+                            break
+                        end
+                    end
+                end
+                if requireMatch and not target then return false end
+                currentKind, choices, page = kind, entries, target or 1
+                render()
+                return target ~= nil
+            end
         end
-        render()
     end
 
-    spellTab = control(german and "Zauberbuch" or "Spellbook", 138, 16, 51, function() showCategory("spell") end)
-    itemTab = control(german and "Taschen" or "Bags", 138, 162, 51, function() showCategory("item") end)
+    for index, category in ipairs(categories) do
+        category.button = control(category.label, 104, 16 + (index - 1) * 112, 51, function()
+            showCategory(category.kind)
+        end)
+    end
     previous = control("‹", 54, 16, 345, function() page = page - 1; render() end)
     nextPage = control("›", 54, 405, 345, function() page = page + 1; render() end)
 
@@ -87,7 +114,7 @@ function addon.createSlotPicker(parent)
         row:RegisterForClicks("LeftButtonUp")
         local background = row:CreateTexture(nil, "BACKGROUND")
         background:SetAllPoints()
-        background:SetColorTexture(.34, .27, .17, .38)
+        row.background = background
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(31, 31)
         row.icon:SetPoint("LEFT", 4, 0)
@@ -105,11 +132,16 @@ function addon.createSlotPicker(parent)
         rows[index] = row
     end
 
-    picker:SetScript("OnHide", function() onSelect = nil end)
-    function picker:Open(callback, initialKind)
-        onSelect = callback
+    picker:SetScript("OnHide", function() onSelect, assigned = nil, nil end)
+    function picker:Open(callback, initialKind, current)
+        onSelect, assigned = callback, current
         self:SetScale(UIParent:GetHeight() / 720)
-        showCategory(initialKind or currentKind)
+        local kind = initialKind or currentKind
+        local found = showCategory(kind, true)
+        if assigned and assigned.kind == "spell" and kind == "spell" and not found then
+            -- A spell that isn't in the spellbook can be a profession action or a mount.
+            if not showCategory("profession", true, true) then showCategory("mount", true, true) end
+        end
         self:Show()
     end
 

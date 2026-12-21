@@ -18,6 +18,13 @@ val keystoreProperties: Properties? = if (keystorePropertiesFile.exists()) {
         load(FileInputStream(keystorePropertiesFile))
     }
 } else null
+// -PforeverEdition=standard|pixel builds the release line that started with .34. It has its own app IDs and signing
+// key, so it installs next to the earlier apps. The older flags below still reproduce the .26-.33 app IDs.
+val edition = providers.gradleProperty("foreverEdition").orNull
+require(edition == null || edition == "standard" || edition == "pixel") { "foreverEdition must be standard or pixel" }
+val standaloneBuild = providers.gradleProperty("foreverStandalone").orNull == "true"
+val previewBuild = edition == null && providers.gradleProperty("foreverPreview").orNull == "true"
+val pixelVulkanTestBuild = edition == "pixel" || providers.gradleProperty("foreverPixelVulkanTest").orNull == "true"
 
 android {
     namespace = "app.gamenative"
@@ -34,19 +41,43 @@ android {
                 keyAlias = keystoreProperties["keyAlias"].toString()
                 keyPassword = keystoreProperties["keyPassword"].toString()
             }
+            // Android 10 and later check the v2 and v3 signatures. Some installers and download scanners still
+            // look for the JAR signature files and refuse an APK without them, so sign with every scheme.
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
     defaultConfig {
-        applicationId = "app.wowforever.mobile.browser"
+        applicationId = when {
+            edition == "pixel" -> "app.wowforever.android.pixel"
+            edition == "standard" -> "app.wowforever.android"
+            pixelVulkanTestBuild -> "app.wowforever.mobile.pixeltest"
+            standaloneBuild -> "app.wowforever.mobile.standalone"
+            else -> "app.wowforever.mobile.browser"
+        }
+
+        // Keep this suffix for updates to the preview first shipped as .22.
+        if (previewBuild) applicationIdSuffix = ".preview22"
 
         minSdk = 26
 
         manifestPlaceholders["screenOrientation"] = "unspecified"
+        manifestPlaceholders["mobileAppLabel"] = when {
+            edition == "pixel" -> "WoW Forever Mobile Pixel"
+            edition == "standard" -> "@string/mobile_app_name"
+            previewBuild && pixelVulkanTestBuild -> "WoW Forever Mobile Pixel"
+            previewBuild -> "@string/mobile_app_name"
+            pixelVulkanTestBuild -> "WoW Forever Mobile Pixel Test"
+            standaloneBuild -> "WoW Forever Mobile Standalone"
+            else -> "@string/mobile_app_name"
+        }
         buildConfigField("boolean", "XR_BUILD", "false")
+        buildConfigField("boolean", "PIXEL_VULKAN_TEST", pixelVulkanTestBuild.toString())
 
-        versionCode = 260
-        versionName = "2.4.4-mobile.15"
+        versionCode = if (pixelVulkanTestBuild) 291 else 287
+        versionName = if (pixelVulkanTestBuild) "2.4.4-mobile.42-pixel.1" else "2.4.4-mobile.42"
 
         buildConfigField("boolean", "GOLD", "false")
         val iconValue = "@mipmap/ic_launcher"
@@ -92,6 +123,10 @@ android {
             getDefaultProguardFile("proguard-android.txt"),
             "proguard-rules.pro",
         )
+    }
+
+    if (pixelVulkanTestBuild) {
+        sourceSets.getByName("main").assets.srcDir("src/pixelTest/assets")
     }
 
     flavorDimensions += "androidApi"

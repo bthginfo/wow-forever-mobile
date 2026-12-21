@@ -23,6 +23,7 @@ import android.hardware.input.InputManager
 import android.view.InputDevice
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import app.gamenative.BuildConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -109,6 +110,8 @@ import app.gamenative.ui.data.PerformanceHudSize
 import app.gamenative.ui.data.XServerState
 import app.gamenative.GameSessionService
 import app.gamenative.ui.screen.wow.LoginObservation
+import app.gamenative.ui.screen.wow.MOBILE_ARC_SESSION
+import app.gamenative.ui.screen.wow.MobileArcSaver
 import app.gamenative.ui.screen.wow.MobileLaunchDiagnostics
 import app.gamenative.ui.screen.wow.WowMachineIdentity
 import app.gamenative.ui.screen.wow.auth.BattleNetBrowserLogin
@@ -191,6 +194,7 @@ import com.winlator.xserver.Window
 import com.winlator.xserver.WindowManager
 import com.winlator.xserver.XServer
 import com.winlator.xserver.extensions.PresentExtension
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -241,6 +245,11 @@ private fun initialFpsLimiterEnabled(container: Container): Boolean =
 private fun initialFpsLimiterTarget(container: Container): Int =
     parsePositiveFpsLimit(container.getExtra(FPS_LIMITER_TARGET_EXTRA))
         ?: DEFAULT_FPS_LIMITER_TARGET_HZ
+
+/** Shows a startup step on the boot splash, which otherwise reads "Starting World of Warcraft" until the window maps. */
+private fun showBootStep(context: Context, @StringRes step: Int) {
+    PluviaApp.events.emit(AndroidEvent.SetBootingSplashText(context.getString(step)))
+}
 
 private fun detectMaxRefreshRateHz(context: Context, attachedView: View?): Int {
     val display = attachedView?.display
@@ -425,7 +434,7 @@ internal fun XServerScreen(
     val mobileControls = remember(appId) { MobileTouchControls.create(ViewConfiguration.get(context)) }
     DisposableEffect(lifecycleOwner, mobileControls) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) mobileControls.releaseAll()
+            if (event == Lifecycle.Event.ON_PAUSE) mobileControls.onBackgrounding()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
@@ -462,6 +471,12 @@ internal fun XServerScreen(
 
     val container = remember(appId) {
         ContainerUtils.getContainer(context, appId)
+    }
+    val arcSaver = remember(container) {
+        val session = container.getExtra(MOBILE_ARC_SESSION)
+        val gameRoot = Container.drivesIterator(container.drives).asSequence()
+            .firstOrNull { it[0].equals("G", ignoreCase = true) }?.let { File(it[1]) }
+        if (gameRoot != null && session.matches(Regex("[0-9a-f]{16}"))) MobileArcSaver(gameRoot, session) else null
     }
     val activity = remember(context) { BrightnessManager.findActivity(context) }
     val windowed = remember(activity, LocalConfiguration.current) { activity?.isInMultiWindowMode == true }
@@ -539,7 +554,8 @@ internal fun XServerScreen(
                     mobileControls.useLoginControls()
                 }
                 loginObservation = latest
-                delay(1_200L)
+                // In the world only a return to the login screen matters, so check less often.
+                delay(if (mobileControls.playing) 4_000L else 1_200L)
             }
         }
     }
@@ -780,6 +796,26 @@ internal fun XServerScreen(
             fpsLimiterTarget = clampedTarget
         }
         applyFpsLimiterToEngines(effectiveFpsLimit())
+    }
+
+    // The client keeps running while hidden so it holds its Battle.net session (suspendPolicy=never). It doesn't
+    // need full frame rate then: cap it while the app is not visible and restore the cap when it returns.
+    DisposableEffect(lifecycleOwner, xServerView) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> applyFpsLimiterToEngines(backgroundFrameLimit(effectiveFpsLimit()))
+                Lifecycle.Event.ON_START -> applyFpsLimiterToEngines(effectiveFpsLimit())
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Match the panel to the frame cap instead of the panel's maximum, for example 60 Hz instead of 120 Hz.
+    DisposableEffect(activity, fpsLimiterEnabled, fpsLimiterTarget) {
+        val restore = activity?.window?.preferGameFrameRate(effectiveFpsLimit())
+        onDispose { restore?.invoke() }
     }
 
     fun restorePerformanceHudPosition() {
@@ -1158,9 +1194,12 @@ internal fun XServerScreen(
         }
     }
 
-    // Shows the soft keyboard, anchored to [anchor]. Handles the Android 12+
-    // post-delay quirk and routes input to the external display IME when needed.
-    val showSoftKeyboard: (View, String) -> Unit = { anchor, _ ->
+    val showSoftKeyboard: (View, String) -> Unit = openKeyboard@{ anchor, _ ->
+        val displayId = anchor.display?.displayId ?: Display.DEFAULT_DISPLAY
+        if (displayId == Display.DEFAULT_DISPLAY && imeInputReceiver != null) {
+            mobileControls.showGuestKeyboard(true)
+            return@openKeyboard
+        }
         anchor.post {
             if (anchor.windowToken != null) {
                 val show = {
@@ -1418,9 +1457,17 @@ internal fun XServerScreen(
             return@gameBack
         }
 
-        if (mobileControls.chatting) {
-            imeInputReceiver?.hideKeyboard()
-            mobileControls.closeChat()
+        if (mobileControls.chatting || mobileControls.chatFullscreen) {
+            when {
+                mobileControls.chatKeyboardVisible -> mobileControls.showChatKeyboard(false)
+                mobileControls.chatFullscreen -> mobileControls.showChatFullscreen(false)
+                else -> mobileControls.closeChat()
+            }
+            return@gameBack
+        }
+
+        if (mobileControls.guestKeyboardVisible) {
+            mobileControls.showGuestKeyboard(false)
             return@gameBack
         }
 
@@ -1531,7 +1578,9 @@ internal fun XServerScreen(
                 !keepPausedForEditor
         // logD("onKeyEvent(${it.event.device.sources})\n\tisGamepad: $isGamepad\n\tisKeyboard: $isKeyboard\n\t${it.event}")
 
-        if (waitingForManualResume) {
+        if (mobileControls.chatComposerFocused && isKeyboard && !isGamepad) {
+            false // The Android text field owns typing, editing shortcuts, and Enter.
+        } else if (waitingForManualResume) {
             when (it.event.keyCode) {
                 KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_BUTTON_A,
@@ -1956,22 +2005,31 @@ internal fun XServerScreen(
                     }
                 }
                 getxServer().renderer = renderer
+                val arcView = this as? XServerView
+                val saveArc: ((() -> Unit, (Boolean) -> Unit) -> Unit)? = if (arcSaver != null && arcView != null) {
+                    { request, complete ->
+                        scope.launch {
+                            val saved = try {
+                                arcSaver.save(arcView, request)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                Timber.w(error, "Could not save the mobile arc layout")
+                                false
+                            }
+                            complete(saved)
+                            val message = if (saved) R.string.mobile_arc_saved else R.string.mobile_arc_save_failed
+                            SnackbarManager.show(context.getString(message))
+                        }
+                    }
+                } else null
                 PluviaApp.touchpadView = TouchpadView(context, getxServer(), PrefManager.getBoolean("capture_pointer_on_external_mouse", true))
-                    .also { mobileControls.attach(getxServer(), it) }
+                    .also { mobileControls.attach(getxServer(), it, saveArc) }
                 PluviaApp.touchpadView?.setMoveCursorToTouchpoint(PrefManager.getBoolean("move_cursor_to_touchpoint", false))
 
-                // Wire keyboard toggle callback for gesture "Show Keyboard" action.
-                // Mirrors the QuickMenuAction.KEYBOARD external-display routing
-                // (uses imeInputReceiver on external displays) but skips the
-                // 500ms post-delay used by the menu path — a gesture is already
-                // a direct touch interaction and should respond immediately.
                 PluviaApp.touchpadView?.setShowKeyboardCallback {
                     val anchor = PluviaApp.touchpadView ?: return@setShowKeyboardCallback
-                    anchor.post {
-                        if (anchor.windowToken == null) return@post
-                        imeInputReceiver?.showKeyboard()
-                            ?: imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0)
-                    }
+                    showSoftKeyboard(anchor, "onscreen_keyboard_enabled_from_gesture")
                 }
 
                 // Wire click highlight + gesture debug listener
@@ -2244,6 +2302,7 @@ internal fun XServerScreen(
                             Timber.i("Doing things once")
                             val envVars = EnvVars()
 
+                            showBootStep(context, R.string.mobile_boot_preparing_wine)
                             runBlocking {
                                 setupWineSystemFiles(
                                     context,
@@ -2260,6 +2319,7 @@ internal fun XServerScreen(
                             // After the prefix setup above, which can re-extract a stock system.reg.
                             WowMachineIdentity.load(context).applyTo(File(container.rootDir, ".wine"))
 
+                            showBootStep(context, R.string.mobile_boot_preparing_graphics)
                             runBlocking {
                                 extractGraphicsDriverFiles(
                                     context,
@@ -2303,7 +2363,8 @@ internal fun XServerScreen(
                                     Timber.d("Game paused after environment setup while app was backgrounded")
                                 }
                             }
-                        } catch (e: Exception) {
+                        } catch (e: Throwable) {
+                            // Errors too: an uncaught one would end this thread and leave the boot splash up forever.
                             BattleNetBrowserLogin.cancel(preserveFailure = true)
                             Timber.e(e, "Error during wine setup operations")
                             try {
@@ -2312,7 +2373,7 @@ internal fun XServerScreen(
                                 Timber.e(cleanupEx, "Error cleaning up environment after setup failure")
                             }
                             PluviaApp.xEnvironment = null
-                            onGameLaunchError?.invoke("Failed to setup wine: ${e.message}")
+                            onGameLaunchError?.invoke("Failed to setup wine: ${e.message ?: e.javaClass.simpleName}")
                         } finally {
                             setupExecutor.shutdown()
                         }
@@ -2777,6 +2838,7 @@ internal fun XServerScreen(
             loginFailed = loginObservation?.state?.phase == R.string.mobile_diagnostics_error,
             browserConnectionStalled = loginObservation?.browserStalled == true,
             onRetryBrowserLogin = ::retryBrowserLogin,
+            gameSurfaceBounds = { (xServerView?.renderer as? VulkanRenderer)?.gameSurfaceBounds },
         )
 
         QuickMenu(
@@ -4782,7 +4844,7 @@ private suspend fun extractGraphicsDriverFiles(
             }
         }
 
-        if (adrenoToolsDriverId !== "System") {
+        if (!adrenoToolsDriverId.equals("System", ignoreCase = true)) {
             val adrenotoolsManager: AdrenotoolsManager = AdrenotoolsManager(context)
             adrenotoolsManager.setDriverById(envVars, imageFs, adrenoToolsDriverId)
         }

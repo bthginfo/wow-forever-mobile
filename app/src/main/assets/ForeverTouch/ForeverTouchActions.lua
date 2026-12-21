@@ -15,9 +15,24 @@ local getAction = GetActionInfo or actionBar.GetActionInfo
 local getTexture = GetActionTexture or actionBar.GetActionTexture
 local getPage = GetActionBarPage or actionBar.GetActionBarPage
 local getCount = GetActionCount or actionBar.GetActionCount
-local getCooldown = GetActionCooldown or actionBar.GetActionCooldown
 local isUsable = IsUsableAction or actionBar.IsUsableAction
 local fallbackIcon = 134400
+
+local cooldowns = {
+    action = {
+        info = actionBar.GetActionCooldown or GetActionCooldown,
+        duration = actionBar.GetActionCooldownDuration,
+        charges = actionBar.GetActionCharges,
+        recharge = actionBar.GetActionChargeDuration,
+    },
+    spell = {
+        info = spell.GetSpellCooldown or GetSpellCooldown,
+        duration = spell.GetSpellCooldownDuration,
+        charges = spell.GetSpellCharges,
+        recharge = spell.GetSpellChargeDuration,
+    },
+    item = { info = item.GetItemCooldown or GetItemCooldown },
+}
 
 Actions.sides = { "left", "right" }
 Actions.limit = LIMIT
@@ -72,7 +87,8 @@ function Actions.desktop()
     local page = getPage and number(getPage()) or 1
     local first = (math.max(1, math.min(6, page)) - 1) * 12 + 1
     for slot = first, first + 11 do append(slot) end
-    for slot = 1, LIMIT do append(slot) end
+    for slot = 1, first - 1 do append(slot) end
+    for slot = first + 12, LIMIT do append(slot) end
     return ordered, records
 end
 
@@ -92,13 +108,16 @@ function Actions.splitDesktop(ordered, records, preferred)
     return profile
 end
 
+local function isDesktopSpell(record)
+    return record and record.kind == "spell" and record.subtype ~= "pet" and record.subtype ~= "flyout"
+end
+
 function Actions.independentProfile(profile, records)
     local copy = Actions.copyProfile(profile)
     for _, side in ipairs(Actions.sides) do
         for index, binding in ipairs(copy[side]) do
             local record = binding.kind == "desktop" and records[binding.key]
-            if record and validID(record.id) and (record.kind == "item" or
-                    (record.kind == "spell" and record.subtype ~= "pet" and record.subtype ~= "flyout")) then
+            if record and validID(record.id) and (record.kind == "item" or isDesktopSpell(record)) then
                 copy[side][index] = { kind = record.kind, id = record.id }
             end
         end
@@ -129,67 +148,172 @@ function Actions.name(binding, records)
     if kind == "macro" and GetMacroInfo then return GetMacroInfo(id) end
 end
 
+-- The Mount Journal entry for a mount's spell. Casting a journal mount's spell ID doesn't summon it reliably, so
+-- arc buttons summon mounts the way the journal's own Summon button does.
+local function journalMount(spellID)
+    local journal = C_MountJournal
+    if not validID(spellID) or not journal then return nil end
+    if journal.GetMountFromSpell then
+        local mountID = journal.GetMountFromSpell(spellID)
+        if validID(mountID) then return mountID end
+    end
+    if not journal.GetMountIDs or not journal.GetMountInfoByID then return nil end
+    for _, mountID in ipairs(journal.GetMountIDs() or {}) do
+        local _, mountSpell = journal.GetMountInfoByID(mountID)
+        if not isSecret(mountSpell) and mountSpell == spellID then return mountID end
+    end
+end
+
+local function summonMount(button)
+    local mountID = button.foreverTouchMount
+    local journal = C_MountJournal
+    if not mountID or not journal then return end
+    -- The same slot dismounts, like pressing a mount on the action bar again.
+    if IsMounted and IsMounted() and Dismount then
+        Dismount()
+    elseif journal.SummonByID then
+        journal.SummonByID(mountID)
+    end
+end
+
 function Actions.bind(button, binding, records)
     local kind = binding and binding.kind
     local record = kind == "desktop" and records[binding.key]
     local slot = record and record.slot or nil
     local spellID = kind == "spell" and binding.id or nil
+    local mountID = spellID and journalMount(spellID) or nil
     local itemName = kind == "item" and ("item:" .. binding.id) or nil
-    local actionType = slot and "action" or spellID and "spell" or itemName and "item" or nil
+    local actionType
+    if slot then
+        actionType = "action"
+    elseif spellID and not mountID then
+        actionType = "spell"
+    elseif itemName then
+        actionType = "item"
+    end
     button.binding = binding
+    button.foreverTouchMount = mountID
+    if mountID and not button.foreverTouchMountHook then
+        -- Arc buttons click on release only, so this runs once per tap.
+        button.foreverTouchMountHook = true
+        button:HookScript("PostClick", summonMount)
+    end
     button:SetAttribute("type", actionType)
     button:SetAttribute("action", slot)
-    button:SetAttribute("spell", spellID)
+    button:SetAttribute("spell", not mountID and spellID or nil)
     button:SetAttribute("item", itemName)
 end
 
-local function setCooldown(frame, start, duration, rate)
-    if not isSecret(start) and type(start) == "table" then
-        start, duration, rate = start.startTime, start.duration, start.modRate
-    end
+local function setNumericCooldown(frame, start, duration, rate)
+    if isSecret(start) or isSecret(duration) or isSecret(rate)
+            or number(start) <= 0 or number(duration) <= 0 then return false end
     local speed = number(rate)
-    frame:SetCooldown(number(start), number(duration), speed > 0 and speed or 1)
+    speed = speed > 0 and speed or 1
+    if frame.foreverTouchCooldownStart ~= start or frame.foreverTouchCooldownDuration ~= duration
+            or frame.foreverTouchCooldownRate ~= speed then
+        frame:SetCooldown(start, duration, speed)
+        frame.foreverTouchCooldownStart = start
+        frame.foreverTouchCooldownDuration = duration
+        frame.foreverTouchCooldownRate = speed
+    end
+    frame.foreverTouchHasCooldown = true
+    return true
 end
 
-function Actions.refresh(button, records, updateIcon)
+local function setDurationCooldown(frame, getDuration, id)
+    if not getDuration or not frame.SetCooldownFromDurationObject then return false end
+    local duration = getDuration(id)
+    if isSecret(duration) or not duration then return false end
+    -- WoW can render the opaque timer even when Lua cannot read the underlying seconds.
+    frame:SetCooldownFromDurationObject(duration, true)
+    frame.foreverTouchCooldownStart = nil
+    frame.foreverTouchHasCooldown = true
+    return true
+end
+
+local function refreshCooldown(frame, source, id, charges)
+    if charges and not isSecret(charges.isActive) and charges.isActive ~= false then
+        if charges.isActive and setDurationCooldown(frame, source.recharge, id) then return end
+        if setNumericCooldown(frame, charges.cooldownStartTime, charges.cooldownDuration, charges.chargeModRate) then return end
+    end
+    if source then
+        if setDurationCooldown(frame, source.duration, id) then return end
+        if source.info then
+            local start, duration, enabled, rate = source.info(id)
+            if not isSecret(start) and type(start) == "table" then
+                enabled = start.isActive
+                if not isSecret(enabled) and enabled == nil then enabled = start.isEnabled end
+                start, duration, rate = start.startTime, start.duration, start.modRate
+            end
+            if not isSecret(enabled) and enabled ~= false and enabled ~= 0
+                    and setNumericCooldown(frame, start, duration, rate) then return end
+        end
+    end
+    if frame.foreverTouchHasCooldown then
+        frame:Clear()
+        frame.foreverTouchCooldownStart = nil
+        frame.foreverTouchHasCooldown = false
+    end
+end
+
+function Actions.refresh(button, records, updateIcon, updateCooldown)
     local binding = button.binding
     if not binding then return end
     if updateIcon then button.icon:SetTexture(Actions.texture(binding, records)) end
 
-    local start, duration, rate, count, usable, noPower
+    local count, usable, noPower
     local slot = button:GetAttribute("action")
+    local id = slot or binding.id
+    local source = cooldowns[slot and "action" or binding.kind]
+    local charges = source and source.charges and source.charges(id)
+    if isSecret(charges) or type(charges) ~= "table" then charges = nil end
     if slot then
         if getCount then count = getCount(slot) end
-        if getCooldown then
-            local enabled
-            start, duration, enabled, rate = getCooldown(slot)
-        end
         if isUsable then usable, noPower = isUsable(slot) end
+    elseif button.foreverTouchMount then
+        local journal = C_MountJournal
+        if journal and journal.GetMountInfoByID then usable = select(5, journal.GetMountInfoByID(button.foreverTouchMount)) end
     elseif binding.kind == "spell" then
-        if spell.GetSpellCooldown then start = spell.GetSpellCooldown(binding.id) end
         if spell.IsSpellUsable then usable, noPower = spell.IsSpellUsable(binding.id) end
-        if spell.GetSpellCharges then
-            local charges = spell.GetSpellCharges(binding.id)
-            if not isSecret(charges) and type(charges) == "table" then count = charges.currentCharges end
-        end
     elseif binding.kind == "item" then
-        if item.GetItemCooldown then start, duration = item.GetItemCooldown(binding.id) end
         if item.GetItemCount then count = item.GetItemCount(binding.id) end
         if item.IsUsableItem then usable = item.IsUsableItem(binding.id) end
     else
         usable = false
     end
 
+    local record = slot and records[binding.key]
+    local isItem = binding.kind == "item" or (record and record.kind == "item")
+    local itemCountKnown = isItem and not isSecret(count) and type(count) == "number"
     count = number(count)
-    button.count:SetText(count > 1 and count or "")
-    setCooldown(button.cooldown, start, duration, rate)
-    if not isSecret(usable) and not isSecret(noPower) then
-        local intensity = usable == false and .42 or 1
-        if noPower then
+    local knownCharges = charges and number(charges.maxCharges) > 1
+        and not isSecret(charges.currentCharges) and type(charges.currentCharges) == "number"
+    local countText = (itemCountKnown or count > 1) and count or ""
+    if knownCharges then countText = charges.currentCharges end
+    if button.foreverTouchCount ~= countText then
+        button.count:SetText(countText)
+        button.foreverTouchCount = countText
+    end
+    if updateCooldown then refreshCooldown(button.cooldown, source, id, charges) end
+
+    -- A partly recharged spell can still be cast. Keep its icon legible under the swipe.
+    local swipeAlpha = knownCharges and charges.currentCharges > 0 and .30 or .76
+    if button.foreverTouchSwipeAlpha ~= swipeAlpha then
+        button.cooldown:SetSwipeColor(0, 0, 0, swipeAlpha)
+        button.foreverTouchSwipeAlpha = swipeAlpha
+    end
+
+    local unavailable = (not isSecret(usable) and usable == false)
+        or (itemCountKnown and count == 0) or (knownCharges and charges.currentCharges == 0)
+    local tint = not isSecret(noPower) and noPower and "power" or unavailable and "unavailable" or "ready"
+    if button.foreverTouchTint ~= tint then
+        if tint == "power" then
             button.icon:SetVertexColor(.46, .62, .97)
         else
+            local intensity = unavailable and .42 or 1
             button.icon:SetVertexColor(intensity, intensity, intensity)
         end
+        button.foreverTouchTint = tint
     end
 end
 
@@ -201,29 +325,165 @@ local function sortedChoices(choices)
     return choices
 end
 
-function Actions.spellChoices()
+local function activeBookSpell(entry, spellType)
+    return not isSecret(entry) and type(entry) == "table" and entry.itemType == spellType
+        and not entry.isPassive and not entry.isOffSpec
+end
+
+local function appendSpellChoice(choices, seen, entry)
+    local id = entry.actionID or entry.spellID
+    if not validID(id) or seen[id] then return end
+
+    local binding = { kind = "spell", id = id }
+    local name = entry.name or Actions.name(binding, {})
+    if isSecret(name) or not name then return end
+    seen[id] = true
+    binding.name, binding.icon = name, entry.iconID
+    choices[#choices + 1] = binding
+end
+
+local function visitPlayerSpells(visit)
     local book = C_SpellBook
     local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
     local spellType = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.Spell
-    local choices, seen = {}, {}
-    if not book or not book.GetNumSpellBookSkillLines or not bank or not spellType then return choices end
+    if not book or not book.GetNumSpellBookSkillLines or not book.GetSpellBookSkillLineInfo
+            or not book.GetSpellBookItemInfo or not bank or not spellType then return end
     for line = 1, book.GetNumSpellBookSkillLines() do
         local info = book.GetSpellBookSkillLineInfo(line)
         if info and not info.shouldHide and not info.offSpecID then
             for slot = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
                 local entry = book.GetSpellBookItemInfo(slot, bank)
-                local id = entry and (entry.actionID or entry.spellID)
-                if entry and entry.itemType == spellType and validID(id) and not seen[id]
-                        and not entry.isPassive and not entry.isOffSpec then
-                    local binding = { kind = "spell", id = id }
-                    local name = entry.name or Actions.name(binding, {})
-                    if not isSecret(name) and name then
-                        seen[id] = true
-                        binding.name, binding.icon = name, entry.iconID
-                        choices[#choices + 1] = binding
+                if activeBookSpell(entry, spellType) then visit(entry, book, slot, bank) end
+            end
+        end
+    end
+end
+
+local function lowerBookRank(book, slot, bank)
+    return book.IsSpellBookItemLowRank and book.IsSpellBookItemLowRank(slot, bank)
+end
+
+function Actions.spellChoices()
+    local choices, seen = {}, {}
+    visitPlayerSpells(function(entry, book, slot, bank)
+        if not lowerBookRank(book, slot, bank) then appendSpellChoice(choices, seen, entry) end
+    end)
+    return sortedChoices(choices)
+end
+
+local function readableText(text)
+    return not isSecret(text) and type(text) == "string" and text ~= ""
+end
+
+local function spellRank(index, id, name, subtext)
+    local cached = index.byID[id]
+    if cached ~= nil then return cached or nil end
+    if not readableText(name) and spell.GetSpellName then name = spell.GetSpellName(id) end
+    if not readableText(subtext) and spell.GetSpellSubtext then subtext = spell.GetSpellSubtext(id) end
+    index.byID[id] = false
+    if not readableText(name) or not readableText(subtext) then
+        index.pending[id] = true
+        return
+    end
+
+    -- Keep both halves of the localized rank label so different subtexts do not match.
+    local prefix, digits, suffix = subtext:match("^(%D*)(%d+)(%D*)$")
+    local rank = tonumber(digits)
+    if not rank or rank <= 0 or rank == math.huge then return end
+    local info = { family = name .. "\0" .. prefix .. "\0" .. suffix, rank = rank, id = id }
+    index.byID[id] = info
+    return info
+end
+
+function Actions.spellRanks()
+    local index = { byID = {}, best = {}, pending = {} }
+    visitPlayerSpells(function(entry, book, slot, bank)
+        local id = entry.actionID or entry.spellID
+        if not validID(id) or isSecret(entry.spellID) or (entry.spellID and entry.spellID ~= id)
+                or (book.IsSpellKnown and not book.IsSpellKnown(id, bank)) then return end
+        local info = spellRank(index, id, entry.name, entry.subName)
+        if not info then return end
+        local lowerRank = lowerBookRank(book, slot, bank)
+        if lowerRank then return end
+        info.alreadyHighest = lowerRank == false
+        local best = index.best[info.family]
+        if not best or info.rank > best.rank then
+            index.best[info.family] = info
+        elseif info.rank == best.rank and id ~= best.id then
+            best.ambiguous = true
+        end
+    end)
+    return index
+end
+
+local function arcSpellID(binding, records)
+    if binding.kind == "spell" then return binding.id end
+    if binding.kind ~= "desktop" then return end
+    local record = records[binding.key]
+    if record then return isDesktopSpell(record) and record.id end
+    -- Older saved sets can still point to a desktop slot that now has a different rank.
+    local id, subtype = binding.key:match("^spell:(%d+):([^:]*)$")
+    if subtype ~= "pet" and subtype ~= "flyout" then return tonumber(id) end
+end
+
+function Actions.upgradeSpellRanks(profile, records, index)
+    if not index or not next(index.best) then return false end
+    local changed = false
+    for _, side in ipairs(Actions.sides) do
+        for slot, binding in ipairs(profile[side]) do
+            local id = arcSpellID(binding, records)
+            if validID(id) then
+                local current = spellRank(index, id)
+                local best = current and index.best[current.family]
+                if best and not best.ambiguous and not current.alreadyHighest and best.rank > current.rank then
+                    profile[side][slot] = { kind = "spell", id = best.id }
+                    changed = true
+                end
+            end
+        end
+    end
+    return changed
+end
+
+function Actions.professionChoices()
+    local book = C_SpellBook
+    local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
+    local spellType = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.Spell
+    local choices, seen = {}, {}
+    if not GetProfessions or not GetProfessionInfo or not book or not book.GetSpellBookItemInfo
+            or not bank or not spellType then return choices end
+
+    -- Learned professions can leave gaps between the primary and secondary entries.
+    local function appendProfessions(...)
+        for index = 1, select("#", ...) do
+            local profession = select(index, ...)
+            if validID(profession) then
+                local _, _, _, _, count, offset = GetProfessionInfo(profession)
+                if number(count) > 0 and not isSecret(offset) and type(offset) == "number" and offset >= 0 then
+                    for slot = offset + 1, offset + count do
+                        local entry = book.GetSpellBookItemInfo(slot, bank)
+                        if activeBookSpell(entry, spellType) then appendSpellChoice(choices, seen, entry) end
                     end
                 end
             end
+        end
+    end
+    appendProfessions(GetProfessions())
+    return sortedChoices(choices)
+end
+
+-- Mounts live in the Mount Journal rather than the spellbook, class mounts such as Summon Warhorse included.
+-- They bind like spells: the arc casts the mount's spell.
+function Actions.mountChoices()
+    local journal = C_MountJournal
+    local choices, seen = {}, {}
+    if not journal or not journal.GetMountIDs or not journal.GetMountInfoByID then return choices end
+    for _, mountID in ipairs(journal.GetMountIDs() or {}) do
+        local name, spellID, icon, _, _, _, _, _, _, hidden, collected = journal.GetMountInfoByID(mountID)
+        if collected == true and hidden ~= true and validID(spellID) and not seen[spellID]
+                and not isSecret(name) and type(name) == "string" and name ~= "" then
+            seen[spellID] = true
+            choices[#choices + 1] = { kind = "spell", id = spellID, name = name, icon = not isSecret(icon) and icon or nil }
         end
     end
     return sortedChoices(choices)

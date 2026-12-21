@@ -32,6 +32,48 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [34])
 class MobileTouchControlsTest {
     @Test
+    fun closingTheSkillEditorKeepsChangesUnlessDiscarded() {
+        val game = mockk<XServer>(relaxed = true)
+        val pad = mockk<TouchpadView>(relaxed = true)
+        val controls = MobileTouchControls(8f)
+        controls.attach(game, pad)
+        controls.togglePlaying()
+
+        controls.openHudEditor(MobileHudEditor.Skills)
+        controls.closeHudEditor()
+        assertNull(controls.hudEditor)
+
+        controls.openHudEditor(MobileHudEditor.Skills)
+        controls.closeHudEditor(save = false)
+        assertNull(controls.hudEditor)
+
+        verifyOrder {
+            game.injectKeyPress(XKeycode.KEY_F7, 0, false)
+            game.injectKeyPress(XKeycode.KEY_F1, 0, false)
+            game.injectKeyPress(XKeycode.KEY_F7, 0, false)
+            game.injectKeyPress(XKeycode.KEY_F2, 0, false)
+        }
+    }
+
+    @Test
+    fun backgroundRequestsASkillSaveForBothOpenAndClosedEditors() {
+        val controls = MobileTouchControls(8f)
+        val game = mockk<XServer>(relaxed = true)
+        controls.attach(game, mockk<TouchpadView>(relaxed = true))
+
+        controls.onBackgrounding()
+        controls.togglePlaying()
+        controls.openHudEditor(MobileHudEditor.Skills)
+        controls.onBackgrounding()
+        assertNull(controls.hudEditor)
+        controls.onBackgrounding()
+        controls.setChatActive(true)
+        controls.onBackgrounding()
+
+        verify(exactly = 2) { game.injectKeyPress(XKeycode.KEY_F1, 0, false) }
+    }
+
+    @Test
     fun tapIsStillASingleFingerWhileTheStickAndCameraAreHeld() {
         checkSinglePointer(MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_DOWN)
         checkSinglePointer(MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP)
@@ -276,6 +318,14 @@ class MobileTouchControlsTest {
     }
 
     @Test
+    fun chatComposerAcceptsTapsBesideTheMinimapAndLeavesThePartyAreaFree() {
+        assertTrue(TouchpadView.isMobileChatGuestPoint(1040f, 182f, 1536f, 720f))
+        assertTrue(TouchpadView.isMobileChatGuestPoint(925f, 430f, 1200f, 900f))
+        assertFalse(TouchpadView.isMobileChatGuestPoint(100f, 180f, 1536f, 720f))
+        assertFalse(TouchpadView.isMobileChatGuestPoint(1100f, 480f, 1536f, 720f))
+    }
+
+    @Test
     fun pastedGermanChatStaysOnOneLineAndKeepsSlashCommands() {
         assertEquals("/g Gruesse - fuer alle", normalizeMobileChat("/g Grüße —\nfür alle"))
     }
@@ -288,6 +338,27 @@ class MobileTouchControlsTest {
         controls.useLoginControls()
         assertFalse(controls.playing)
         assertFalse(controls.chatting)
+    }
+
+    @Test
+    fun compactChatRoutesItsOwnPacketAndDismissesItsKeyboard() {
+        val controls = MobileTouchControls(8f)
+        val game = mockk<XServer>(relaxed = true)
+        controls.attach(game, mockk<TouchpadView>(relaxed = true))
+        controls.togglePlaying()
+        controls.setChatActive(true)
+        controls.showChatKeyboard(true)
+        assertTrue(controls.chatKeyboardVisible)
+        var packet: String? = null
+        assertTrue(controls.transferChat("m00161") { packet = it })
+        assertEquals("c00161", packet)
+        verify(exactly = 1) { game.injectKeyPress(XKeycode.KEY_ENTER, 0, false) }
+        controls.transferChat("h0410") {}
+        verify(exactly = 1) { game.injectKeyPress(XKeycode.KEY_ENTER, 0, false) }
+
+        controls.closeChat()
+        assertFalse(controls.chatKeyboardVisible)
+        assertFalse(controls.transferChat("m00161") { error("closed chat must not send") })
     }
 
     private fun keysAt(x: Float, y: Float): Set<XKeycode> {
