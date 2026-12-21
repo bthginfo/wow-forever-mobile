@@ -381,7 +381,11 @@ void VulkanRendererContext::createSwapchain() {
     ci.imageSharingMode=VK_SHARING_MODE_EXCLUSIVE; ci.preTransform=pre;
     ci.compositeAlpha=compositeAlpha; ci.presentMode=presentMode; ci.clipped=VK_TRUE;
     ci.oldSwapchain=oldSwapchain;
-    if (vk_.CreateSwapchainKHR(device,&ci,nullptr,&swapchain)!=VK_SUCCESS) throw std::runtime_error("swapchain");
+    if (vk_.CreateSwapchainKHR(device,&ci,nullptr,&swapchain)!=VK_SUCCESS) {
+        // Keep the old handle, so the caller's cleanup destroys it instead of an undefined one.
+        swapchain=oldSwapchain;
+        throw std::runtime_error("swapchain");
+    }
     RLOG("swapchain created: %dx%d format=%d presentMode=%d compositeAlpha=%d imgCount=%u",
         swapchainExt.width,swapchainExt.height,(int)swapchainFmt,(int)presentMode,(int)compositeAlpha,imgCount);
     if (oldSwapchain!=VK_NULL_HANDLE) vk_.DestroySwapchainKHR(device,oldSwapchain,nullptr);
@@ -1067,11 +1071,18 @@ void VulkanRendererContext::renderLoop() {
 
     while (isRunning) {
         { std::unique_lock<std::mutex> lk(dirtyMutex);
+          // Nothing can be drawn while the surface is detached. Waking for the cursor anyway would spin on the
+          // missing swapchain and keep a CPU core busy for as long as the app stays in the background.
           dirtyCV.wait(lk,[this]{
-              return !isRunning||(!surfaceDetached.load()&&(needsRender.load()||fbResized.load()))||cursorMoved.load(); }); }
+              return !isRunning||(!surfaceDetached.load()&&(needsRender.load()||fbResized.load()||cursorMoved.load())); });
+          if (isRunning && swapchain == VK_NULL_HANDLE) {
+              // Creating the swapchain failed. Try again, at a pace that leaves the CPU alone.
+              dirtyCV.wait_for(lk,std::chrono::milliseconds(100),[this]{ return !isRunning||surfaceDetached.load(); });
+              if (surfaceDetached.load()) continue;
+              fbResized.store(true);
+          } }
         if (!isRunning) break;
 
-        if (swapchain == VK_NULL_HANDLE || cmdBufs.empty()) continue;
         try { renderFrame(); } catch(...) {}
     }
 }
@@ -1120,10 +1131,17 @@ void VulkanRendererContext::renderFrame() {
             if (f != VK_NULL_HANDLE) vk_.WaitForFences(device,1,&f,VK_TRUE,UINT64_MAX);
         }
         cleanupSwapchain();
-        bool ok=false;
-        try{createSwapchain();createFramebuffers();createCmdBufs();imgInFlight.assign(swapchainImages.size(),VK_NULL_HANDLE);
-ok=true;}catch(...){}
-        if (ok) fbResized.store(false);
+        // Cleared first so that a resize arriving during the rebuild is not lost.
+        fbResized.store(false);
+        try {
+            createSwapchain(); createFramebuffers(); createCmdBufs();
+            imgInFlight.assign(swapchainImages.size(),VK_NULL_HANDLE);
+            // Show the last frame at the new size without waiting for the game's next one.
+            needsRender.store(true);
+        } catch(...) {
+            cleanupSwapchain();
+            fbResized.store(true);
+        }
         return;
     }
 
@@ -1271,6 +1289,10 @@ ok=true;}catch(...){}
         std::lock_guard<std::mutex> lk(renderMutex);
 
         if (!deleteQueue.empty()) {
+            // The other frame in flight may still sample these textures. Windows close rarely, so waiting is cheap.
+            for (auto& f:inFlightFences) {
+                if (f != VK_NULL_HANDLE) vk_.WaitForFences(device,1,&f,VK_TRUE,UINT64_MAX);
+            }
             for (auto& wt:deleteQueue) {
                 if (wt.ds  !=VK_NULL_HANDLE) vk_.FreeDescriptorSets(device,winTexPool,1,&wt.ds);
                 if (wt.view!=VK_NULL_HANDLE) vk_.DestroyImageView(device,wt.view,nullptr);
@@ -1594,7 +1616,9 @@ void VulkanRendererContext::updatePointerPosition(short x, short y) {
 }
 
 void VulkanRendererContext::setCursorVisible(bool v) {
-    cursorVisible.store(v); cursorMoved.store(true); dirtyCV.notify_one();
+    // WoW swaps its cursor image all the time. While the cursor stays hidden, none of that needs a new frame.
+    if (cursorVisible.exchange(v) == v) return;
+    cursorMoved.store(true); dirtyCV.notify_one();
 }
 
 void VulkanRendererContext::updateCursorImage(void* px, short w, short h, short hotX, short hotY) {
