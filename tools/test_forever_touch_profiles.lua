@@ -135,6 +135,11 @@ methods.CreateMaskTexture = methods.CreateTexture
 methods.CreateFontString = methods.CreateTexture
 
 function GetLocale() return "enUS" end
+local clock, frozenClock = 0, false
+function GetTime()
+    if not frozenClock then clock = clock + 1 end
+    return clock
+end
 function UnitGUID() return player end
 function UnitFullName() return playerName, playerRealm end
 function InCombatLockdown() return combat end
@@ -956,29 +961,24 @@ event(nil, "BAG_UPDATE_DELAYED")
 assert(consumable.count.text == "" and consumable.icon.red == 1)
 assert(charged.count.parent.parent == charged and charged.count.parent.level > charged.cooldown:GetFrameLevel())
 
--- The optional game frame limit must survive reload, preserve custom settings, and never raise a low limit.
-local vars = {maxFPS = "120", useMaxFPS = "0"}
+-- The launcher limits the frame rate, so a limit from the former battery saver switch ends at login. A limit the
+-- player set in WoW stays until they choose a frame rate in the launcher.
+local vars = {maxFPS = "30", useMaxFPS = "1"}
 C_CVar = {GetCVar = function(key) return vars[key] end, SetCVar = function(key, value) vars[key] = tostring(value) end}
-ForeverTouchFrameLimit = nil
-local toggle = frames.ForeverTouchFrameLimit
-toggle.scripts.OnClick(toggle, "LeftButton", true)
-assert(vars.maxFPS == "120", "a key-down and key-up must only toggle once")
-click("FrameLimit")
-assert(vars.maxFPS == "30" and vars.useMaxFPS == "1" and ForeverTouchFrameLimit.limit == 120)
-login(second, nil, nil)
-click("FrameLimit")
+ForeverTouchFrameLimit = {limit = 120, enabled = 0, applied = 30}
+login(first, nil, nil)
 assert(vars.maxFPS == "120" and vars.useMaxFPS == "0" and not ForeverTouchFrameLimit)
-vars.maxFPS, vars.useMaxFPS = "24", "1"
+vars.maxFPS, vars.useMaxFPS = "50", "1"
+ForeverTouchFrameLimit = {limit = 120, enabled = 0, applied = 30}
+login(first, nil, nil)
+assert(vars.maxFPS == "50" and vars.useMaxFPS == "1" and not ForeverTouchFrameLimit, "a manual limit stays at login")
+local release = frames.ForeverTouchFrameLimit
+release.scripts.OnClick(release, "LeftButton", true)
+assert(vars.useMaxFPS == "1", "a key-down and key-up must only act once")
 click("FrameLimit")
-assert(vars.maxFPS == "24" and not ForeverTouchFrameLimit)
-vars.maxFPS = "90"
-click("FrameLimit")
-vars.maxFPS = "50"
-click("FrameLimit")
-assert(vars.maxFPS == "50" and not ForeverTouchFrameLimit)
+assert(vars.maxFPS == "50" and vars.useMaxFPS == "0", "a frame rate chosen in the launcher takes effect")
 C_CVar = nil
 click("FrameLimit")
-assert(messages[#messages] == "Frame limit unavailable on this client.")
 
 -- Replacing a skill opens the picker on its existing page.
 local addon = login(first, nil, nil)
@@ -1093,7 +1093,60 @@ event(nil, "SPELL_UPDATE_COOLDOWN")
 assert(#timerCallbacks == 1 and visits == 0, "rebinding and refreshing share one next-frame callback")
 timerCallbacks[1]()
 assert(visits == 2, "rebinding updates each visible slot once")
+
+-- Events in quick succession share one update, but a changed binding is never held back.
+timerCallbacks, visits, frozenClock = {}, 0, true
+local delays = {}
+C_Timer.After = function(delay, run) delays[#delays + 1], timerCallbacks[#timerCallbacks + 1] = delay, run end
+clock = clock + 5
+event(nil, "SPELL_UPDATE_COOLDOWN")
+assert(delays[1] == 0, "the first event of a series updates in the next frame")
+timerCallbacks[1]()
+assert(visits == 2)
+for _ = 1, 10 do event(nil, "SPELL_UPDATE_COOLDOWN") end
+assert(#delays == 2 and math.abs(delays[2] - .1) < .001 and visits == 2)
+event(nil, "SPELLS_CHANGED")
+assert(#delays == 3 and delays[3] == 0)
+timerCallbacks[3]()
+assert(visits == 4)
+timerCallbacks[2]()
+assert(visits == 4, "a delayed update that a rebind overtook does nothing")
+event(nil, "SPELL_UPDATE_COOLDOWN")
+clock = clock + .2
+timerCallbacks[4]()
+assert(visits == 6)
+frozenClock = false
 C_Timer.After = immediate
+
+-- Macros are bound by name, follow WoW's renumbering and show the cooldown of the spell they would cast.
+local macros = {{ name = "Heal", icon = 3001 }, { name = "Burst", icon = 3002 }}
+GetNumMacros = function() return #macros, 0 end
+GetMacroInfo = function(index) if macros[index] then return macros[index].name, macros[index].icon, "/cast" end end
+GetMacroIndexByName = function(name)
+    for index, macro in ipairs(macros) do if macro.name == name then return index end end
+    return 0
+end
+GetMacroSpell = function(index) return macros[index] and macros[index].spell end
+macros[2].spell, spellTimers[222], spellTimers[223] = 222, { source = "burst" }, { source = "other" }
+local macroAddon = login(first, {mobileSlots = {left = {{kind = "macro", name = "Burst"}}, right = {}}})
+local macroButton = frames.ForeverTouchLeftAction1
+assert(macroButton.attributes.type == "macro" and macroButton.attributes.macro == 2)
+assert(macroButton.cooldown.timer == spellTimers[222])
+macros[2].spell = 223
+event(nil, "SPELL_UPDATE_USABLE")
+assert(macroButton.cooldown.timer == spellTimers[223], "a macro that switches spells shows the new cooldown")
+table.insert(macros, 1, { name = "Assist", icon = 3000 })
+event(nil, "UPDATE_MACROS")
+assert(macroButton.attributes.macro == 3, "a new macro doesn't redirect an existing slot")
+local names = {}
+for _, choice in ipairs(macroAddon.actions.macroChoices()) do names[#names + 1] = choice.name end
+assert(table.concat(names, ",") == "Assist,Burst,Heal")
+table.remove(macros, 3)
+event(nil, "UPDATE_MACROS")
+assert(not macroButton.attributes.type and macroButton.icon.red == .42, "a deleted macro leaves an inactive slot")
+assert(ForeverTouchPreferences.mobileSlots.left[1].name == "Burst")
+spellTimers[222], spellTimers[223] = nil, nil
+GetNumMacros, GetMacroInfo, GetMacroIndexByName, GetMacroSpell = nil, nil, nil, nil
 
 -- Saved spell IDs may refer to ranks that no longer appear in the current spellbook view.
 local knownRanks = {
@@ -1169,6 +1222,15 @@ assert(scans == scansAtLogin + 1)
 for _, choice in ipairs(rankAddon.actions.spellChoices()) do
     assert(choice.id ~= 211, "the spell picker shows the highest known rank")
 end
+local lower
+for _, choice in ipairs(rankAddon.actions.spellChoices(true)) do
+    if choice.id == 211 then lower = choice end
+end
+assert(lower and lower.keepRank and lower.name == "Heilung (Rang 2)", "all ranks can be listed on request")
+local kept = rankAddon.actions.copyProfile({ left = { lower, { kind = "spell", id = 211 } }, right = {} })
+assert(rankAddon.actions.upgradeSpellRanks(kept, {}, rankAddon.actions.spellRanks()))
+assert(kept.left[1].id == 211 and kept.left[1].keepRank and kept.left[2].id == 205,
+    "a rank chosen on purpose stays while others move up")
 local revision = ForeverTouchPreferences.revision
 event(nil, "SPELLS_CHANGED")
 assert(ForeverTouchPreferences.revision == revision, "rechecking a current profile is idempotent")

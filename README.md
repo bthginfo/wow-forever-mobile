@@ -9,6 +9,8 @@
 
 **Android 10+ · ARM64** · [.42 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.42) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.42/SHA256SUMS)
 
+**In development, after .42.** Auto-run, adjustable size and opacity for the touch controls, macros and lower spell ranks on the skill arcs, a **Frame rate** menu with automatic battery saving, and controls that hide while you use a controller. The sections below already describe these features.
+
 **New in .42.** The APKs install with package installers that refused .41 with "APK contains no signature files". Messages from full chat reach party, raid, guild and whisper conversations, as in .41. Update over .34–.41.
 
 **.41** Messages from full chat reach party, raid, guild and whisper conversations again. Before, the text could disappear after **Send**.
@@ -110,6 +112,8 @@ The Pixel build checks Direct3D 11 before opening Battle.net sign-in. If the gra
 | Control | What it does |
 | --- | --- |
 | Left stick | Movement. Place your thumb on the stick or anywhere around it in the lower-left corner. The stick base follows the thumb. |
+| Auto-run | Push the stick far up until the arrow above it lights up, then lift your thumb. The character keeps running while you use skills, the camera or WoW windows. Touch the stick to stop or steer. |
+| Two skills at once | Tap a skill on each arc at the same time to press both. Two fingers close together still make a right-click. |
 | Right camera area | Drag to turn the camera |
 | Jump | Right-side shortcut. Hold it to keep rising while you swim or fly. |
 | Target, Interact | Right-side shortcuts on phones and left-side shortcuts in the tablet layout. They respond as soon as you touch them. |
@@ -117,14 +121,17 @@ The Pixel build checks Direct3D 11 before opening Battle.net sign-in. If the gra
 | Bags, Map, Character | Opens the corresponding WoW panel |
 | Talents, Quests, Spellbook | Opens the corresponding WoW panel |
 | Toolbar arrow | Minimizes the toolbar to one button. Tap it to show the shortcuts again. |
-| More controls → Edit controls | Moves the sticks, shortcuts, or toolbar |
-| More controls → Edit skills | Assigns spells and usable bag items, swaps slots by dragging, and moves the arcs by their handles |
+| More controls → Edit controls | Moves the sticks, shortcuts, or toolbar, and sets the size and opacity of the controls |
+| More controls → Edit skills | Assigns spells, macros and usable bag items, swaps slots by dragging, and moves the arcs by their handles |
 | Professions · Social | Professions opens directly. Social contains Friends, Guild and Group Finder. Collections is under More controls. |
-| More controls → Battery saver (30 FPS) | Limits WoW to 30 FPS. Choose it again to restore your previous limit. |
+| More controls → Hide touch controls | Hides the stick, camera pad and shortcuts and passes every touch to the game. The toolbar and the skill arcs stay. |
+| More controls → Frame rate | Sets the frame limit and the automatic drop to 30 FPS |
 | More controls → Camera sensitivity | Sets how quickly the camera turns |
 | More controls → Enter or exit fullscreen | Hides or shows the Android status and navigation bars |
 | Keyboard · Paste | Before you switch to Play controls, the toolbar opens the built-in keyboard or pastes the clipboard into the game |
 | Set button | Cycles through your skill arc sets once you have created a second set |
+
+When you use a game controller, the touch controls hide on their own. They return when you touch the place of the stick or the camera pad.
 
 Buttons give a short haptic tick when you touch them. They follow Android's **Touch feedback** setting.
 
@@ -136,7 +143,9 @@ Open **More controls → Edit skills → Add set**. Each set has its own left an
 
 Starting with .18, spell and item icons show a circular cooldown sweep and the remaining time. Brief cooldowns under two seconds show the sweep alone. Spells with charges show the time until the next charge while recharging.
 
-Forever Touch checks the spellbook when you log in and when you learn spells. It upgrades existing arc slots in all sets to the highest learned rank of that spell. An upgrade during combat takes effect after combat.
+Forever Touch checks the spellbook when you log in and when you learn spells. It upgrades existing arc slots in all sets to the highest learned rank of that spell. An upgrade during combat takes effect after combat. To keep a lower rank on purpose, choose **All ranks** in the slot picker. A rank you pick there stays as it is. If lower ranks are missing, turn on the option to show all ranks in WoW's spellbook.
+
+Macros are under **Macros** in the slot picker. A slot follows its macro by name and shows the cooldown of the spell it would cast. Create or edit macros in WoW with `/macro`.
 
 Tap **Done** or use Android Back to save your arc edits and close the editor. The launcher writes the layout locally and displays **Arc layout saved**. You can close the app as soon as that confirmation appears. If the launcher can't read the layout, the editor closes anyway and WoW saves your edits with a short interface reload. If you finish editing during combat, the buttons update when combat ends. **Discard** restores the layout you started editing.
 
@@ -158,10 +167,11 @@ Fullscreen is on by default. Open **More controls** in the game toolbar to enter
 
 ## Battery and performance
 
-- **Display rate.** During play the launcher asks Android for a display rate that matches the game's 60 FPS cap, typically 60 Hz instead of 120 Hz. On Android 15 and later it also turns off the boost to the maximum rate that every touch would trigger.
+- **Display rate.** During play the launcher asks Android for a display rate that matches the game's frame limit, typically 60 Hz instead of 120 Hz. On Android 15 and later it also turns off the boost to the maximum rate that every touch would trigger.
 - **Background.** WoW keeps running while you switch apps, so the Battle.net session and Authenticator sign-in stay connected. While the app isn't visible, the game is limited to 10 FPS. The previous limit returns when you come back.
 - **Frame limiter.** The limiter that paces WoW's frames sleeps until the next frame is due. Earlier versions checked the time every half millisecond and kept a CPU core busy.
-- **Battery saver.** **More controls → Battery saver (30 FPS)** halves the frame rate for long sessions. A lower **Resolution** in the launcher also reduces GPU load.
+- **Frame rate.** **More controls → Frame rate** offers the limits that your display can show evenly, such as 30, 40, 60, 90 or 120 FPS. 30 FPS saves the most battery. A lower **Resolution** in the launcher also reduces GPU load.
+- **Automatic saving.** When Android's battery saver is on or the phone reports severe heat, the game drops to 30 FPS and returns to your limit afterwards. You can turn this off under **Frame rate**.
 
 ## Sign-in and connection
 

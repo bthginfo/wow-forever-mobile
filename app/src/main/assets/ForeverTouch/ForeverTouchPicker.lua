@@ -8,7 +8,7 @@ function addon.createSlotPicker(parent)
     picker:SetFrameStrata("DIALOG")
     picker:SetFrameLevel(parent:GetFrameLevel() + 12)
     picker:SetPoint("CENTER", UIParent, "CENTER", 0, 35)
-    picker:SetSize(475, 392)
+    picker:SetSize(566, 392)
     picker:EnableMouse(true)
     picker:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -35,15 +35,18 @@ function addon.createSlotPicker(parent)
     local title = picker:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", picker, "TOPLEFT", 16, -14)
     title:SetText(german and "Slot belegen" or "Assign slot")
-    control(CLOSE or (german and "Schließen" or "Close"), 106, 353, 8, function() picker:Hide() end)
+    control(CLOSE or (german and "Schließen" or "Close"), 106, 444, 8, function() picker:Hide() end)
 
     local empty = picker:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     empty:SetPoint("CENTER")
     local pages = picker:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    pages:SetPoint("BOTTOM", picker, "BOTTOM", 0, 19)
+    pages:SetPoint("BOTTOMRIGHT", picker, "BOTTOMRIGHT", -84, 19)
 
+    local allRanks = false
+    local ranks
     local categories = {
-        { kind = "spell", label = german and "Zauberbuch" or "Spellbook", choices = Actions.spellChoices,
+        { kind = "spell", label = german and "Zauberbuch" or "Spellbook",
+            choices = function() return Actions.spellChoices(allRanks) end,
             empty = german and "Keine aktiven Zauber im Zauberbuch." or "No active spells in your spellbook." },
         { kind = "profession", label = german and "Berufe" or "Professions", choices = Actions.professionChoices,
             empty = german and "Keine aktiven Berufsaktionen gelernt." or "No learned profession actions." },
@@ -51,6 +54,8 @@ function addon.createSlotPicker(parent)
             empty = german and "Noch keine Reittiere gesammelt." or "No collected mounts yet." },
         { kind = "item", label = german and "Taschen" or "Bags", choices = Actions.itemChoices,
             empty = german and "Keine benutzbaren Gegenstände in den Taschen." or "No usable items in your bags." },
+        { kind = "macro", label = german and "Makros" or "Macros", choices = Actions.macroChoices,
+            empty = german and "Noch keine Makros. Erstelle eins mit /macro." or "No macros yet. Create one with /macro." },
     }
     local previous, nextPage
     local function render()
@@ -61,7 +66,7 @@ function addon.createSlotPicker(parent)
             row.binding = choice
             if choice then
                 row.icon:SetTexture(choice.icon or Actions.texture(choice, {}))
-                local isAssigned = assigned and assigned.kind == choice.kind and assigned.id == choice.id
+                local isAssigned = Actions.sameBinding(assigned, choice)
                 row.label:SetText(choice.name)
                 row.background:SetColorTexture(isAssigned and .58 or .34, isAssigned and .44 or .27, .17, isAssigned and .85 or .38)
             end
@@ -74,6 +79,9 @@ function addon.createSlotPicker(parent)
             category.button:SetEnabled(not active)
             if active then empty:SetText(category.empty) end
         end
+        ranks:SetShown(currentKind == "spell")
+        ranks:SetText(allRanks and (german and "Nur höchste Ränge" or "Highest ranks only")
+            or (german and "Alle Ränge" or "All ranks"))
         pages:SetText(total > 1 and string.format("%d / %d", page, total) or "")
         empty:SetShown(#choices == 0)
     end
@@ -85,7 +93,7 @@ function addon.createSlotPicker(parent)
                 local target
                 if locate and assigned then
                     for index, choice in ipairs(entries) do
-                        if choice.kind == assigned.kind and choice.id == assigned.id then
+                        if Actions.sameBinding(assigned, choice) then
                             target = math.ceil(index / PAGE_SIZE)
                             break
                         end
@@ -100,16 +108,21 @@ function addon.createSlotPicker(parent)
     end
 
     for index, category in ipairs(categories) do
-        category.button = control(category.label, 104, 16 + (index - 1) * 112, 51, function()
+        category.button = control(category.label, 102, 16 + (index - 1) * 108, 51, function()
             showCategory(category.kind)
         end)
     end
     previous = control("‹", 54, 16, 345, function() page = page - 1; render() end)
-    nextPage = control("›", 54, 405, 345, function() page = page + 1; render() end)
+    nextPage = control("›", 54, 496, 345, function() page = page + 1; render() end)
+
+    ranks = control("", 168, 80, 345, function()
+        allRanks = not allRanks
+        showCategory("spell")
+    end)
 
     for index = 1, PAGE_SIZE do
         local row = CreateFrame("Button", nil, picker)
-        row:SetSize(441, 37)
+        row:SetSize(532, 37)
         row:SetPoint("TOPLEFT", picker, "TOPLEFT", 17, -95 - (index - 1) * 40)
         row:RegisterForClicks("LeftButtonUp")
         local background = row:CreateTexture(nil, "BACKGROUND")
@@ -125,7 +138,7 @@ function addon.createSlotPicker(parent)
         row:SetScript("OnClick", function(self)
             if not self.binding or not onSelect then return end
             local callback = onSelect
-            local binding = { kind = self.binding.kind, id = self.binding.id }
+            local binding = Actions.copyBinding(self.binding)
             picker:Hide()
             callback(binding)
         end)
@@ -137,6 +150,7 @@ function addon.createSlotPicker(parent)
         onSelect, assigned = callback, current
         self:SetScale(UIParent:GetHeight() / 720)
         local kind = initialKind or currentKind
+        if assigned and assigned.keepRank then allRanks = true end
         local found = showCategory(kind, true)
         if assigned and assigned.kind == "spell" and kind == "spell" and not found then
             -- A spell that isn't in the spellbook can be a profession action or a mount.

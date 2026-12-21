@@ -47,6 +47,34 @@ local function validID(value)
     return id > 0 and id < math.huge and id % 1 == 0
 end
 
+local function validName(value)
+    return not isSecret(value) and type(value) == "string" and value ~= ""
+end
+
+-- Macros are bound by name because WoW renumbers them whenever one is added, renamed or deleted.
+local function macroIndex(binding)
+    local index = GetMacroIndexByName and GetMacroIndexByName(binding.name)
+    return validID(index) and index or nil
+end
+
+local function copyBinding(binding)
+    local kind = binding.kind
+    if (kind == "spell" or kind == "item") and validID(binding.id) then
+        return { kind = kind, id = binding.id, keepRank = kind == "spell" and binding.keepRank == true or nil }
+    elseif kind == "macro" and validName(binding.name) then
+        return { kind = kind, name = binding.name }
+    elseif kind == "desktop" and type(binding.key) == "string" then
+        return { kind = kind, key = binding.key }
+    end
+end
+Actions.copyBinding = copyBinding
+
+function Actions.sameBinding(a, b)
+    if not a or not b or a.kind ~= b.kind then return false end
+    if a.kind == "macro" then return a.name == b.name end
+    return a.id == b.id
+end
+
 function Actions.copyProfile(profile)
     local copy, remaining = { left = {}, right = {} }, LIMIT
     if type(profile) ~= "table" then return copy end
@@ -54,15 +82,10 @@ function Actions.copyProfile(profile)
         if type(profile[side]) == "table" then
             for _, binding in ipairs(profile[side]) do
                 if remaining == 0 then return copy end
-                if type(binding) == "table" then
-                    local kind = binding.kind
-                    if (kind == "spell" or kind == "item") and validID(binding.id) then
-                        copy[side][#copy[side] + 1] = { kind = kind, id = binding.id }
-                        remaining = remaining - 1
-                    elseif kind == "desktop" and type(binding.key) == "string" then
-                        copy[side][#copy[side] + 1] = { kind = kind, key = binding.key }
-                        remaining = remaining - 1
-                    end
+                local copied = type(binding) == "table" and copyBinding(binding)
+                if copied then
+                    copy[side][#copy[side] + 1] = copied
+                    remaining = remaining - 1
                 end
             end
         end
@@ -134,6 +157,10 @@ function Actions.texture(binding, records)
     local kind, id = binding.kind, binding.id
     if kind == "spell" and spell.GetSpellTexture then return shownIcon(spell.GetSpellTexture(id)) end
     if kind == "item" and item.GetItemIconByID then return shownIcon(item.GetItemIconByID(id)) end
+    if kind == "macro" then
+        local index = macroIndex(binding)
+        return shownIcon(index and GetMacroInfo and select(2, GetMacroInfo(index)))
+    end
     local record = records[binding.key]
     if record and getTexture then return shownIcon(getTexture(record.slot)) end
     return fallbackIcon
@@ -145,7 +172,8 @@ function Actions.name(binding, records)
     if record then kind, id = record.kind, record.id end
     if kind == "spell" and spell.GetSpellName then return spell.GetSpellName(id) end
     if kind == "item" and item.GetItemNameByID then return item.GetItemNameByID(id) end
-    if kind == "macro" and GetMacroInfo then return GetMacroInfo(id) end
+    if kind == "macro" and not record then return binding.name end
+    if kind == "macro" and GetMacroInfo then return (GetMacroInfo(id)) end
 end
 
 -- The Mount Journal entry for a mount's spell. Casting a journal mount's spell ID doesn't summon it reliably, so
@@ -182,6 +210,7 @@ function Actions.bind(button, binding, records)
     local slot = record and record.slot or nil
     local spellID = kind == "spell" and binding.id or nil
     local mountID = spellID and journalMount(spellID) or nil
+    local macro = kind == "macro" and macroIndex(binding) or nil
     local itemName = kind == "item" and ("item:" .. binding.id) or nil
     local actionType
     if slot then
@@ -190,6 +219,8 @@ function Actions.bind(button, binding, records)
         actionType = "spell"
     elseif itemName then
         actionType = "item"
+    elseif macro then
+        actionType = "macro"
     end
     button.binding = binding
     button.foreverTouchMount = mountID
@@ -202,6 +233,7 @@ function Actions.bind(button, binding, records)
     button:SetAttribute("action", slot)
     button:SetAttribute("spell", not mountID and spellID or nil)
     button:SetAttribute("item", itemName)
+    button:SetAttribute("macro", macro)
 end
 
 local function setNumericCooldown(frame, start, duration, rate)
@@ -256,9 +288,35 @@ local function refreshCooldown(frame, source, id, charges)
     end
 end
 
+-- The spell or item a macro would use right now, which provides its cooldown, count and tint.
+local function macroEffect(button)
+    local index = button:GetAttribute("macro")
+    if not index then return end
+    local spellID = GetMacroSpell and GetMacroSpell(index)
+    if validID(spellID) then return "spell", spellID end
+    local _, link
+    if GetMacroItem then _, link = GetMacroItem(index) end
+    if not isSecret(link) and type(link) == "string" then
+        local itemID = tonumber(link:match("item:(%d+)"))
+        if validID(itemID) then return "item", itemID end
+    end
+end
+
 function Actions.refresh(button, records, updateIcon, updateCooldown)
     local binding = button.binding
     if not binding then return end
+    local isMacro = binding.kind == "macro"
+    if isMacro then
+        -- A macro can switch to another spell with the target, stance or modifier.
+        local effect, effectID = macroEffect(button)
+        if button.foreverTouchMacroEffect ~= effectID then
+            button.foreverTouchMacroEffect = effectID
+            updateIcon, updateCooldown = true, true
+        end
+        if updateIcon then button.icon:SetTexture(Actions.texture(binding, records)) end
+        updateIcon = false
+        binding = { kind = effect or "macro", id = effectID }
+    end
     if updateIcon then button.icon:SetTexture(Actions.texture(binding, records)) end
 
     local count, usable, noPower
@@ -278,6 +336,8 @@ function Actions.refresh(button, records, updateIcon, updateCooldown)
     elseif binding.kind == "item" then
         if item.GetItemCount then count = item.GetItemCount(binding.id) end
         if item.IsUsableItem then usable = item.IsUsableItem(binding.id) end
+    elseif isMacro then
+        usable = button:GetAttribute("macro") ~= nil
     else
         usable = false
     end
@@ -340,6 +400,7 @@ local function appendSpellChoice(choices, seen, entry)
     seen[id] = true
     binding.name, binding.icon = name, entry.iconID
     choices[#choices + 1] = binding
+    return binding
 end
 
 local function visitPlayerSpells(visit)
@@ -363,25 +424,49 @@ local function lowerBookRank(book, slot, bank)
     return book.IsSpellBookItemLowRank and book.IsSpellBookItemLowRank(slot, bank)
 end
 
-function Actions.spellChoices()
+-- With allRanks, lower ranks are listed too. An arc keeps such a rank instead of moving up to the highest one.
+function Actions.spellChoices(allRanks)
     local choices, seen = {}, {}
     visitPlayerSpells(function(entry, book, slot, bank)
-        if not lowerBookRank(book, slot, bank) then appendSpellChoice(choices, seen, entry) end
+        local lower = lowerBookRank(book, slot, bank)
+        if lower and not allRanks then return end
+        local choice = appendSpellChoice(choices, seen, entry)
+        if not choice then return end
+        if lower then choice.keepRank = true end
+        if allRanks then
+            local rank = entry.subName
+            if not validName(rank) and spell.GetSpellSubtext then rank = spell.GetSpellSubtext(choice.id) end
+            if validName(rank) then choice.name = choice.name .. " (" .. rank .. ")" end
+        end
     end)
     return sortedChoices(choices)
 end
 
-local function readableText(text)
-    return not isSecret(text) and type(text) == "string" and text ~= ""
+function Actions.macroChoices()
+    local choices, seen = {}, {}
+    if not GetNumMacros or not GetMacroInfo then return choices end
+    local account, character = GetNumMacros()
+    local function append(first, count)
+        for index = first, first + number(count) - 1 do
+            local name, icon = GetMacroInfo(index)
+            if validName(name) and not seen[name] then
+                seen[name] = true
+                choices[#choices + 1] = { kind = "macro", name = name, id = index, icon = not isSecret(icon) and icon or nil }
+            end
+        end
+    end
+    append(1, account)
+    append((MAX_ACCOUNT_MACROS or 120) + 1, character)
+    return sortedChoices(choices)
 end
 
 local function spellRank(index, id, name, subtext)
     local cached = index.byID[id]
     if cached ~= nil then return cached or nil end
-    if not readableText(name) and spell.GetSpellName then name = spell.GetSpellName(id) end
-    if not readableText(subtext) and spell.GetSpellSubtext then subtext = spell.GetSpellSubtext(id) end
+    if not validName(name) and spell.GetSpellName then name = spell.GetSpellName(id) end
+    if not validName(subtext) and spell.GetSpellSubtext then subtext = spell.GetSpellSubtext(id) end
     index.byID[id] = false
-    if not readableText(name) or not readableText(subtext) then
+    if not validName(name) or not validName(subtext) then
         index.pending[id] = true
         return
     end
@@ -431,7 +516,7 @@ function Actions.upgradeSpellRanks(profile, records, index)
     local changed = false
     for _, side in ipairs(Actions.sides) do
         for slot, binding in ipairs(profile[side]) do
-            local id = arcSpellID(binding, records)
+            local id = not binding.keepRank and arcSpellID(binding, records)
             if validID(id) then
                 local current = spellRank(index, id)
                 local best = current and index.best[current.family]

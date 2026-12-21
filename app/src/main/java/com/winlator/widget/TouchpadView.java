@@ -108,6 +108,10 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     // Two-finger tap detection
     private boolean twoFingerTapPossible;
     private boolean twoFingerTapFired;
+    // Two thumbs that tap far apart at the same moment mean two taps, not one gesture between them.
+    private static final float SEPARATE_TAPS_WIDTH_FRACTION = .3f;
+    private boolean separateWideTaps;
+    private Runnable pendingSecondTap;
     // Track which WASD/arrow keys are currently held
     private boolean panKeyUp, panKeyDown, panKeyLeft, panKeyRight;
     // True when finger has moved beyond tap tolerance (prevents spurious tap on lift)
@@ -819,6 +823,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
 
     // ── Primary finger down ──────────────────────────────────────────
     private void handleTsDown(MotionEvent event, int actionIndex) {
+        flushPendingSecondTap();
         flushPendingTapRelease();
         flushPendingHoldClickRelease();
         finishHoldMouseButtonTouch();
@@ -1197,6 +1202,12 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
             twoFingerHoldActionHeld = releaseHoldAction(twoFingerHoldActionHeld, gestureConfig.getTwoFingerHoldAction());
             twoFingerHoldTriggered = false;
         }
+        else if (twoFingerTapPossible && !twoFingerDragging && separateWideTaps && gestureConfig.getTapEnabled()
+                && Math.hypot(twoFingerLastX0 - twoFingerLastX1, twoFingerLastY0 - twoFingerLastY1)
+                        > getWidth() * SEPARATE_TAPS_WIDTH_FRACTION) {
+            performSeparateTaps(twoFingerLastX0, twoFingerLastY0, twoFingerLastX1, twoFingerLastY1);
+            twoFingerTapFired = true;
+        }
         // Two-finger tap detection
         else if (twoFingerTapPossible && !twoFingerDragging && gestureConfig.getTwoFingerTapEnabled()) {
             // Move cursor to midpoint between the two fingers
@@ -1301,6 +1312,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         cancelThreeFingerHoldTimer();
         cancelActionSequences();
         stopGestureRefresh();
+        cancelPendingSecondTap();
         flushPendingHoldClickRelease();
         // A tap's release is normally scheduled via delayedPress so we can
         // fold a rapid re-tap into a single down-up pair.  If we cancel
@@ -1517,6 +1529,35 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
             delayedPress = null;
         };
         postDelayed(delayedPress, CLICK_DELAYED_TIME);
+    }
+
+    /** When set, two simultaneous taps far apart click both places instead of triggering the two-finger tap. */
+    public void setSeparateWideTaps(boolean separate) {
+        separateWideTaps = separate;
+    }
+
+    private void performSeparateTaps(float x0, float y0, float x1, float y1) {
+        String action = gestureConfig.getTapAction();
+        performScreenTap(x0, y0, XForm.transformPoint(xform, x0, y0), action);
+        // The game reads the pointer once per frame, so the second click waits until the first one is released.
+        pendingSecondTap = () -> {
+            pendingSecondTap = null;
+            performScreenTap(x1, y1, XForm.transformPoint(xform, x1, y1), action);
+        };
+        postDelayed(pendingSecondTap, CLICK_DELAYED_TIME * 2L);
+    }
+
+    private void flushPendingSecondTap() {
+        if (pendingSecondTap == null) return;
+        Runnable tap = pendingSecondTap;
+        cancelPendingSecondTap();
+        tap.run();
+    }
+
+    private void cancelPendingSecondTap() {
+        if (pendingSecondTap == null) return;
+        removeCallbacks(pendingSecondTap);
+        pendingSecondTap = null;
     }
 
     private void flushPendingTapRelease() {
@@ -2288,6 +2329,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     }
 
     public void beginMobileLook() {
+        flushPendingSecondTap();
         flushPendingTapRelease();
         flushPendingHoldClickRelease();
         mobileLookRemainderX = 0;

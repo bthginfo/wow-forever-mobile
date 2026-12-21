@@ -130,6 +130,103 @@ class MobileTouchFeelTest {
     }
 
     @Test
+    fun pushingTheStickFarUpKeepsRunningUntilTheStickIsTouchedAgain() {
+        val start = layout.stick.center
+        val lock = start - Offset(0f, layout.stick.width * (AUTO_RUN_REACH + .1f))
+        send(MotionEvent.ACTION_DOWN, 3, start)
+        send(MotionEvent.ACTION_MOVE, 3, start - Offset(0f, layout.stick.width))
+        assertFalse(controls.autoRunReady)
+        send(MotionEvent.ACTION_MOVE, 3, lock)
+        assertTrue(controls.autoRunReady)
+        send(MotionEvent.ACTION_UP, 3, lock)
+        assertTrue(controls.autoRun)
+        assertNull(controls.stickAnchor)
+        verify(exactly = 0) { game.injectKeyRelease(XKeycode.KEY_W) }
+
+        // Tapping the world, jumping and opening the bags all leave the character running.
+        send(MotionEvent.ACTION_DOWN, 4, Offset(768f, 300f))
+        send(MotionEvent.ACTION_UP, 4, Offset(768f, 300f))
+        send(MotionEvent.ACTION_DOWN, 5, layout.shortcuts.getValue(MobileShortcut.Jump).center)
+        send(MotionEvent.ACTION_UP, 5, layout.shortcuts.getValue(MobileShortcut.Jump).center)
+        assertTrue(controls.autoRun)
+        verify(exactly = 0) { game.injectKeyRelease(XKeycode.KEY_W) }
+
+        send(MotionEvent.ACTION_DOWN, 3, start)
+        send(MotionEvent.ACTION_UP, 3, start)
+        assertFalse(controls.autoRun)
+        verify(exactly = 1) { game.injectKeyPress(XKeycode.KEY_W, 0, false) }
+        verify(exactly = 1) { game.injectKeyRelease(XKeycode.KEY_W) }
+    }
+
+    @Test
+    fun autoRunEndsInTheBackgroundAndNeedsAStraightPushThatWasNotCancelled() {
+        val start = layout.stick.center
+        val lock = start - Offset(0f, layout.stick.width * 2f)
+        send(MotionEvent.ACTION_DOWN, 3, start)
+        send(MotionEvent.ACTION_MOVE, 3, start + Offset(layout.stick.width * 1.6f, -layout.stick.width * 2f))
+        assertFalse(controls.autoRunReady)
+        send(MotionEvent.ACTION_MOVE, 3, lock)
+        send(MotionEvent.ACTION_CANCEL, 3, lock)
+        assertFalse(controls.autoRun)
+
+        send(MotionEvent.ACTION_DOWN, 3, start)
+        send(MotionEvent.ACTION_MOVE, 3, lock)
+        send(MotionEvent.ACTION_UP, 3, lock)
+        assertTrue(controls.autoRun)
+        controls.onBackgrounding()
+        assertFalse(controls.autoRun)
+        verify(exactly = 2) { game.injectKeyRelease(XKeycode.KEY_W) }
+    }
+
+    @Test
+    fun aControllerHidesTheControlsUntilAThumbReturnsToThem() {
+        controls.onControllerInput()
+        assertTrue(controls.controlsHidden)
+        val jump = layout.shortcuts.getValue(MobileShortcut.Jump).center
+        send(MotionEvent.ACTION_DOWN, 4, jump)
+        // A controller stick that is held during a tap must not cancel the tap.
+        controls.onControllerInput()
+        send(MotionEvent.ACTION_UP, 4, jump)
+        verify(exactly = 2) { pad.onTouchEvent(any()) }
+        verify(exactly = 0) { game.injectKeyPress(XKeycode.KEY_SPACE, 0, false) }
+        assertTrue(controls.controlsHidden)
+
+        send(MotionEvent.ACTION_DOWN, 3, layout.stick.center)
+        assertFalse(controls.controlsHidden)
+        assertNotNull(controls.stickAnchor)
+        // The controller doesn't take over while a thumb is on the stick.
+        controls.onControllerInput()
+        assertFalse(controls.controlsHidden)
+        send(MotionEvent.ACTION_UP, 3, layout.stick.center)
+    }
+
+    @Test
+    fun controlsThePlayerHidStayHiddenAndPassAllTouchesToTheGame() {
+        controls.hideControls(true)
+        send(MotionEvent.ACTION_DOWN, 3, layout.stick.center)
+        send(MotionEvent.ACTION_UP, 3, layout.stick.center)
+        assertTrue(controls.controlsHidden)
+        assertNull(controls.stickAnchor)
+        verify(exactly = 2) { pad.onTouchEvent(any()) }
+        controls.hideControls(false)
+        assertFalse(controls.controlsHidden)
+    }
+
+    @Test
+    fun scaledControlsStayInsideTheSafeAreaAndApart() {
+        for ((width, height) in listOf(1536f to 709f, 1000f to 750f, 800f to 800f)) {
+            for (scale in listOf(HUD_SCALE_RANGE.start, 1f, HUD_SCALE_RANGE.endInclusive)) {
+                val scaled = MobileLayout.fit(width, height, 0f, 0f, 0f, scale = scale)
+                val bounds = listOf(scaled.stick, scaled.camera) + scaled.shortcuts.values
+                for ((index, first) in bounds.withIndex()) {
+                    assertTrue(first.left >= 0f && first.top >= 0f && first.right <= width && first.bottom <= height)
+                    for (second in bounds.drop(index + 1)) assertFalse("$width x $height at $scale", first.overlaps(second))
+                }
+            }
+        }
+    }
+
+    @Test
     fun doneLeavesTheSkillEditorEvenWhenTheLauncherCannotReadTheArcs() {
         val pending = mutableListOf<(Boolean) -> Unit>()
         val editing = MobileTouchControls(8f).apply {

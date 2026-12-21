@@ -37,6 +37,19 @@ internal class MobileTouchControls(private val touchSlop: Float) {
         private set
     var chatComposerFocused = false
         private set
+    /** The character keeps running until the stick is touched again. */
+    var autoRun by mutableStateOf(false)
+        private set
+    /** The thumb is far enough above the stick that lifting it starts [autoRun]. */
+    var autoRunReady by mutableStateOf(false)
+        private set
+    /** The player turned the on-screen controls off. All touches go to the game. */
+    var hiddenByPlayer by mutableStateOf(false)
+        private set
+    /** A game controller is in use. The controls return when a thumb touches the stick or the camera pad. */
+    var controllerInUse by mutableStateOf(false)
+        private set
+    val controlsHidden get() = hiddenByPlayer || controllerInUse
     var hudEditor by mutableStateOf<MobileHudEditor?>(null)
         private set
     var savingArc by mutableStateOf(false)
@@ -84,6 +97,8 @@ internal class MobileTouchControls(private val touchSlop: Float) {
         releaseAll()
         // Flush the touch gesture that may still be active when entering this mode.
         touchpad?.cancelTouchInput()
+        touchpad?.setSeparateWideTaps(true)
+        controllerInUse = false
         playing = true
     }
 
@@ -95,8 +110,29 @@ internal class MobileTouchControls(private val touchSlop: Float) {
         closeHudEditor()
         releaseAll()
         touchpad?.cancelTouchInput()
+        touchpad?.setSeparateWideTaps(false)
         chatting = false
         playing = false
+    }
+
+    fun hideControls(hidden: Boolean) {
+        if (hidden == hiddenByPlayer) return
+        releaseAll()
+        hiddenByPlayer = hidden
+    }
+
+    fun onControllerInput() {
+        if (controllerInUse || !playing || hudEditor != null || hasActivePointer) return
+        releaseAll()
+        controllerInUse = true
+    }
+
+    private val hasActivePointer
+        get() = stickId != NO_POINTER || cameraId != NO_POINTER || gamePointers.isNotEmpty() || shortcutPointers.isNotEmpty()
+
+    /** WoW can have a frame limit of its own. The add-on lifts it so that the launcher's limit decides. */
+    fun releaseInGameFrameLimit() {
+        if (playing && !chatting && !chatFullscreen && hudEditor == null) tap(XKeycode.KEY_F, modified = true)
     }
 
     fun setChatActive(active: Boolean) {
@@ -204,7 +240,13 @@ internal class MobileTouchControls(private val touchSlop: Float) {
     }
 
     fun releaseAll() {
-        stopStick()
+        autoRun = false
+        releasePointers()
+    }
+
+    /** Ends every touch. Unlike [releaseAll], an automatic run continues. */
+    private fun releasePointers() {
+        if (autoRun) restStick() else stopStick()
         stopCamera()
         releaseEditorPointer()
         if (gamePointers.isNotEmpty()) touchpad?.cancelTouchInput()
@@ -275,8 +317,12 @@ internal class MobileTouchControls(private val touchSlop: Float) {
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) releaseAll()
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) releasePointers()
+                if (controllerInUse && (geometry.stick.contains(position) || geometry.camera.contains(position))) {
+                    controllerInUse = false
+                }
                 when {
+                    controlsHidden -> beginGameTouch(event, pointerId)
                     geometry.stick.contains(position) -> {
                         if (stickId == NO_POINTER) beginStick(pointerId, position)
                     }
@@ -294,19 +340,14 @@ internal class MobileTouchControls(private val touchSlop: Float) {
                             shortcut != null -> pressShortcut(pointerId, shortcut)
                             // A thumb that lands just beside the stick moves instead of clicking the world.
                             stickId == NO_POINTER && geometry.stickZone.contains(position) -> beginStick(pointerId, position)
-                            else -> {
-                                // Release right-drag before clicking a different target or UI button.
-                                stopCamera()
-                                gamePointers.add(pointerId)
-                                forward(event)
-                            }
+                            else -> beginGameTouch(event, pointerId)
                         }
                     }
                 }
             }
             MotionEvent.ACTION_MOVE -> {
                 val stickIndex = event.findPointerIndex(stickId)
-                if (stickIndex >= 0) moveStick(event.position(stickIndex), geometry.stick.width * .37f)
+                if (stickIndex >= 0) moveStick(event.position(stickIndex), geometry.stick.width)
                 val cameraIndex = event.findPointerIndex(cameraId)
                 if (cameraIndex >= 0) moveCamera(event.position(cameraIndex))
                 forward(event)
@@ -314,7 +355,7 @@ internal class MobileTouchControls(private val touchSlop: Float) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 when (pointerId) {
                     stickId -> {
-                        stopStick()
+                        if (autoRunReady && event.flags and MotionEvent.FLAG_CANCELED == 0) startAutoRun() else stopStick()
                         stickId = NO_POINTER
                     }
                     cameraId -> {
@@ -396,7 +437,16 @@ internal class MobileTouchControls(private val touchSlop: Float) {
         }
     }
 
+    private fun beginGameTouch(event: MotionEvent, pointerId: Int) {
+        // Release right-drag before clicking a different target or UI button.
+        stopCamera()
+        gamePointers.add(pointerId)
+        forward(event)
+    }
+
     private fun beginStick(pointerId: Int, position: Offset) {
+        // The stick takes over from an automatic run. A tap without a movement just stops it.
+        autoRun = false
         stickId = pointerId
         stickAnchor = position
     }
@@ -417,8 +467,13 @@ internal class MobileTouchControls(private val touchSlop: Float) {
         if (shortcut.held) server?.injectKeyRelease(shortcut.key)
     }
 
-    private fun moveStick(position: Offset, radius: Float) {
+    private fun moveStick(position: Offset, stickWidth: Float) {
         val anchor = stickAnchor ?: return
+        val radius = stickWidth * .37f
+        val travel = position - anchor
+        val ready = travel.y < -stickWidth * AUTO_RUN_REACH && abs(travel.x) < -travel.y * .6f
+        if (ready && !autoRunReady) touchpad?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        autoRunReady = ready
         val delta = (position - anchor) / radius
         val distance = delta.getDistance()
         stickPosition = if (distance > 1f) delta / distance else delta
@@ -427,8 +482,19 @@ internal class MobileTouchControls(private val touchSlop: Float) {
 
     private fun stopStick() {
         holdMovement(0)
+        restStick()
+    }
+
+    private fun restStick() {
         stickAnchor = null
         stickPosition = Offset.Zero
+        autoRunReady = false
+    }
+
+    private fun startAutoRun() {
+        restStick()
+        holdMovement(FORWARD)
+        autoRun = true
     }
 
     private fun holdMovement(keys: Int) {
@@ -493,6 +559,11 @@ internal class MobileTouchControls(private val touchSlop: Float) {
 
 internal val MOVEMENT_KEYS = listOf(XKeycode.KEY_Q, XKeycode.KEY_E, XKeycode.KEY_W, XKeycode.KEY_S)
 
+private const val FORWARD = 4
+
+/** How far above its starting point the thumb must be to lock an automatic run, in stick widths. */
+internal const val AUTO_RUN_REACH = 1.45f
+
 internal fun movementKeys(x: Float, y: Float, previous: Int = 0): Int {
     // Hysteresis at the center and at direction changes keeps small thumb jitter from restarting movement.
     val deadZone = if (previous == 0) .19f else .12f
@@ -550,12 +621,13 @@ internal data class MobileLayout(
             topInset: Float = 0f,
             positions: Map<MobileHudElement, Offset> = emptyMap(),
             tabletDensity: Float? = null,
+            scale: Float = 1f,
         ): MobileLayout {
             val safeArea = Rect(leftInset, topInset, width - rightInset, height - bottomInset)
             val defaults = if (tabletDensity != null && !safeArea.isEmpty) {
-                forTablet(safeArea, tabletDensity)
+                forTablet(safeArea, tabletDensity * scale)
             } else {
-                forPhone(safeArea)
+                forPhone(safeArea, scale)
             }
             if (positions.isEmpty()) return defaults.withStickZone(safeArea)
 
@@ -569,9 +641,10 @@ internal data class MobileLayout(
             ).withStickZone(safeArea)
         }
 
-        private fun forPhone(safeArea: Rect): MobileLayout {
+        private fun forPhone(safeArea: Rect, scale: Float): MobileLayout {
             val usableWidth = safeArea.width.coerceAtLeast(0f)
-            val unit = minOf(safeArea.height.coerceAtLeast(0f), usableWidth * .96f)
+            // Enlarged controls must still fit next to each other on a nearly square screen.
+            val unit = minOf(minOf(safeArea.height.coerceAtLeast(0f), usableWidth * .96f) * scale, usableWidth * 1.15f)
             val margin = unit * .035f
             val gap = unit * .018f
             val diameter = unit * .178f

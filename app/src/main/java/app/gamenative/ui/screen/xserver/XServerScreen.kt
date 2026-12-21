@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.gamenative.MainActivity
@@ -741,8 +742,13 @@ internal fun XServerScreen(
         ShmFramePacer.setFrameRateLimit(limit)
     }
 
-    fun effectiveFpsLimit(): Int =
-        if (fpsLimiterEnabled) fpsLimiterTarget else 0
+    val mobilePreferences = remember(context) { context.getSharedPreferences("forever_touch", Context.MODE_PRIVATE) }
+    var autoPowerSaving by remember { mutableStateOf(mobilePreferences.getBoolean("auto_power_saving", true)) }
+    val powerSavingReason by rememberUpdatedState(rememberPowerSavingReason(context))
+
+    fun chosenFpsLimit(): Int = if (fpsLimiterEnabled) fpsLimiterTarget else 0
+
+    fun effectiveFpsLimit(): Int = foregroundFrameLimit(chosenFpsLimit(), autoPowerSaving && powerSavingReason != null)
 
     fun applyLsfgSettings() {
         LsfgQuickMenuHelper.applySettings(
@@ -812,8 +818,21 @@ internal fun XServerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    LaunchedEffect(powerSavingReason, autoPowerSaving) {
+        val visible = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        applyFpsLimiterToEngines(effectiveFpsLimit().let { if (visible) it else backgroundFrameLimit(it) })
+        if (visible && effectiveFpsLimit() != chosenFpsLimit()) {
+            val message = if (powerSavingReason == PowerSavingReason.Heat) {
+                R.string.mobile_frame_rate_heat
+            } else {
+                R.string.mobile_frame_rate_battery_saver
+            }
+            SnackbarManager.show(context.getString(message, POWER_SAVING_FRAME_LIMIT))
+        }
+    }
+
     // Match the panel to the frame cap instead of the panel's maximum, for example 60 Hz instead of 120 Hz.
-    DisposableEffect(activity, fpsLimiterEnabled, fpsLimiterTarget) {
+    DisposableEffect(activity, effectiveFpsLimit()) {
         val restore = activity?.window?.preferGameFrameRate(effectiveFpsLimit())
         onDispose { restore?.invoke() }
     }
@@ -1614,6 +1633,7 @@ internal fun XServerScreen(
             var handled = false
             if (isGamepad) {
                 val winHandler = xServerView!!.getxServer().winHandler
+                if (KeyEvent.isGamepadButton(it.event.keyCode)) mobileControls.onControllerInput()
                 if (it.event.action == KeyEvent.ACTION_DOWN && it.event.repeatCount == 0 &&
                     ControllerManager.getInstance().noteGamepadButton(it.event.device.id)
                 ) {
@@ -1671,6 +1691,7 @@ internal fun XServerScreen(
             if (isGamepad && it.event != null) {
                 val winHandler = xServerView!!.getxServer().winHandler
                 ControllerManager.getInstance().noteGamepadActivity(it.event)
+                if (ControllerManager.isRealGamepadMotion(it.event)) mobileControls.onControllerInput()
                 val assignedSlot = ControllerManager.getInstance().getSlotForDevice(it.event.device.id)
                 if (assignedSlot > 0) {
                     handled = winHandler.onGenericMotionEvent(it.event)
@@ -1998,10 +2019,7 @@ internal fun XServerScreen(
                 applyMouseCursorVisibility()
                 renderer.setOnFrameRenderedListener {
                     if (shouldTrackDisplayedFrames.get()) {
-                        val frameTime = SystemClock.elapsedRealtime()
-                        (context as? Activity)?.runOnUiThread {
-                            frameRating?.update(frameTime)
-                        }
+                        frameRating?.update(SystemClock.elapsedRealtime())
                     }
                 }
                 getxServer().renderer = renderer
@@ -2152,10 +2170,7 @@ internal fun XServerScreen(
                                 refreshFrameRatingTracking("content-update")
                             }
                             if (window.id == frameRatingWindowId) {
-                                val frameTime = SystemClock.elapsedRealtime()
-                                (context as? Activity)?.runOnUiThread {
-                                    frameRating?.update(frameTime)
-                                }
+                                frameRating?.update(SystemClock.elapsedRealtime())
                             }
                         }
 
@@ -2825,21 +2840,37 @@ internal fun XServerScreen(
             onQuickMenuItemSelected(QuickMenuAction.EXIT_GAME)
         }
 
-        MobileGameOverlay(
-            controls = mobileControls,
-            receiver = imeInputReceiver,
-            visible = !showQuickMenu && !isEditMode && !showElementEditor,
-            canPlayWithTouch = !isPortrait && !areControlsVisible,
-            fullscreen = fullscreen.takeUnless { windowed },
-            onToggleFullscreen = {
-                fullscreen = !fullscreen
-                PrefManager.mobileGameFullscreen = fullscreen
-            },
-            loginFailed = loginObservation?.state?.phase == R.string.mobile_diagnostics_error,
-            browserConnectionStalled = loginObservation?.browserStalled == true,
-            onRetryBrowserLogin = ::retryBrowserLogin,
-            gameSurfaceBounds = { (xServerView?.renderer as? VulkanRenderer)?.gameSurfaceBounds },
-        )
+        MobileHudTheme {
+            MobileGameOverlay(
+                controls = mobileControls,
+                receiver = imeInputReceiver,
+                visible = !showQuickMenu && !isEditMode && !showElementEditor,
+                canPlayWithTouch = !isPortrait && !areControlsVisible,
+                fullscreen = fullscreen.takeUnless { windowed },
+                onToggleFullscreen = {
+                    fullscreen = !fullscreen
+                    PrefManager.mobileGameFullscreen = fullscreen
+                },
+                loginFailed = loginObservation?.state?.phase == R.string.mobile_diagnostics_error,
+                browserConnectionStalled = loginObservation?.browserStalled == true,
+                onRetryBrowserLogin = ::retryBrowserLogin,
+                gameSurfaceBounds = { (xServerView?.renderer as? VulkanRenderer)?.gameSurfaceBounds },
+                frameRate = MobileFrameRate(
+                    chosen = chosenFpsLimit(),
+                    reducedBy = powerSavingReason.takeIf { effectiveFpsLimit() != chosenFpsLimit() },
+                    autoPowerSaving = autoPowerSaving,
+                    onChoose = { fps ->
+                        applyFpsLimiterTarget(fps)
+                        if (!fpsLimiterEnabled) applyFpsLimiterEnabled(true)
+                        mobileControls.releaseInGameFrameLimit()
+                    },
+                    onAutoPowerSaving = { enabled ->
+                        autoPowerSaving = enabled
+                        mobilePreferences.edit().putBoolean("auto_power_saving", enabled).apply()
+                    },
+                ),
+            )
+        }
 
         QuickMenu(
             isVisible = showQuickMenu,

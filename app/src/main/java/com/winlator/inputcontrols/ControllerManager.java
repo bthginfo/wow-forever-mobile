@@ -555,7 +555,8 @@ public class ControllerManager {
         }
     }
 
-    private static boolean isRealGamepadMotion(MotionEvent event) {
+    /** Whether a stick or trigger was moved, as opposed to the drift of one at rest. */
+    public static boolean isRealGamepadMotion(MotionEvent event) {
         return Math.abs(event.getAxisValue(MotionEvent.AXIS_X)) > 0.25f
                 || Math.abs(event.getAxisValue(MotionEvent.AXIS_Y)) > 0.25f
                 || Math.abs(event.getAxisValue(MotionEvent.AXIS_Z)) > 0.25f

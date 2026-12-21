@@ -281,6 +281,10 @@ class MobileTouchControlsTest {
         writeMobileHudPositions(preferences, custom)
         assertEquals(custom, readMobileHudPositions(preferences))
 
+        val style = MobileHudStyle(scale = 1.15f, opacity = .6f)
+        writeMobileHudStyle(preferences, style)
+        assertEquals(style, readMobileHudStyle(preferences))
+
         writeMobileHudPositions(preferences, emptyMap())
         assertEquals(emptyMap<MobileHudElement, Offset>(), readMobileHudPositions(preferences))
         assertEquals(1.25f, preferences.getFloat("camera_sensitivity", 0f), .001f)

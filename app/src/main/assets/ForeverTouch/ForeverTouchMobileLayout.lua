@@ -286,6 +286,27 @@ local function makeSkillArt(button)
     button.icon:AddMaskTexture(mask)
 end
 
+-- The launcher clicks when the finger lifts, so a click is too short to see. The highlight fades out after it.
+local function makePressFeedback(button)
+    local glow = button:CreateTexture(nil, "OVERLAY")
+    glow:SetAllPoints()
+    glow:SetTexture(CIRCLE)
+    glow:SetVertexColor(1, .87, .55)
+    glow:SetBlendMode("ADD")
+    glow:SetAlpha(0)
+    local fade = glow:CreateAnimationGroup()
+    local alpha = fade and fade:CreateAnimation("Alpha")
+    if not alpha then return end
+    alpha:SetFromAlpha(.55)
+    alpha:SetToAlpha(0)
+    alpha:SetDuration(.28)
+    alpha:SetSmoothing("OUT")
+    button:HookScript("OnMouseDown", function()
+        fade:Stop()
+        fade:Play()
+    end)
+end
+
 local function actionButton(group, index)
     local name = group.prefix .. "Action" .. index
     local button = CreateFrame("Button", name, group.panel, "SecureActionButtonTemplate")
@@ -305,6 +326,7 @@ local function actionButton(group, index)
     labels:EnableMouse(false)
     button.count = labels:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
     button.count:SetPoint("BOTTOMRIGHT", labels, "BOTTOMRIGHT", -3, 3)
+    makePressFeedback(button)
     group.buttons[index] = button
     return button
 end
@@ -536,17 +558,22 @@ local function chooseBinding(side, index)
     local list = page.slots[side]
     local old = list[index]
     local current = old
-    if old and old.kind == "desktop" then current = desktopRecords[old.key] end
+    if old and old.kind == "desktop" then
+        current = desktopRecords[old.key]
+        if current and current.kind == "macro" then
+            current = { kind = "macro", id = current.id, name = Actions.name(old, desktopRecords) }
+        end
+    end
     picker:Open(function(binding)
         if not draft or draft.pages[draft.index] ~= page then return end
-        if not old or old.kind ~= binding.kind or old.id ~= binding.id then
+        if not Actions.sameBinding(old, binding) or old.keepRank ~= binding.keepRank then
             list[index] = binding
             page.changed = true
             checkpointDraft()
         end
         selected = nil
         updateEditor()
-    end, current and (current.kind == "item" and "item" or "spell"), current)
+    end, current and ((current.kind == "item" or current.kind == "macro") and current.kind or "spell"), current)
 end
 
 local tools = CreateFrame("Frame", nil, editShield)
@@ -813,47 +840,27 @@ local function clickBinding(name, action)
     return button:GetName()
 end
 
--- The graphics CVars apply to this WoW installation, across characters.
-local function toggleFrameLimit()
+-- The launcher limits the frame rate. WoW can have a limit of its own, for example from the battery saver switch of
+-- earlier versions, and the lower of the two would win. These CVars apply to all characters of this installation.
+local function releaseFrameLimit(onlySwitch)
     local get = C_CVar and C_CVar.GetCVar or GetCVar
     local set = C_CVar and C_CVar.SetCVar or SetCVar
     local limit = get and tonumber(get("maxFPS"))
     local enabled = get and tonumber(get("useMaxFPS"))
-    if not set or not limit or not enabled then
-        saveFeedback(german and "FPS-Limit hier nicht verfügbar." or "Frame limit unavailable on this client.")
-        return
-    end
     local prior = ForeverTouchFrameLimit
-    if type(prior) == "table" and type(prior.limit) == "number" and type(prior.enabled) == "number" then
-        ForeverTouchFrameLimit = nil
-        if limit == prior.applied and enabled == 1 then
-            set("maxFPS", prior.limit)
-            set("useMaxFPS", prior.enabled)
-            saveFeedback(german and "Vorheriges FPS-Limit wiederhergestellt." or "Previous frame limit restored.")
-        else
-            saveFeedback(german and "Deine manuelle FPS-Einstellung bleibt aktiv." or "Your manual frame limit is active.")
-        end
-        return
+    if not set or not limit or not enabled then return end
+    ForeverTouchFrameLimit = nil
+    if type(prior) == "table" and type(prior.limit) == "number" and type(prior.enabled) == "number"
+            and limit == prior.applied and enabled == 1 then
+        set("maxFPS", prior.limit)
+        set("useMaxFPS", prior.enabled)
+        enabled = prior.enabled
     end
-    local target = enabled == 1 and limit > 0 and math.min(30, limit) or 30
-    if enabled == 1 and limit == target then
-        saveFeedback(string.format(german and "Bereits auf %d FPS begrenzt." or "Already limited to %d FPS.", target))
-        return
-    end
-    set("maxFPS", target)
-    set("useMaxFPS", 1)
-    if tonumber(get("maxFPS")) == target and tonumber(get("useMaxFPS")) == 1 then
-        ForeverTouchFrameLimit = { limit = limit, enabled = enabled, applied = target }
-        saveFeedback(string.format(german and "FPS-Limit auf %d gesetzt." or "Frame limit set to %d FPS.", target))
-    else
-        set("maxFPS", limit)
-        set("useMaxFPS", enabled)
-        saveFeedback(german and "FPS-Limit konnte nicht gesetzt werden." or "Could not set the frame limit.")
-    end
+    if not onlySwitch and enabled == 1 then set("useMaxFPS", 0) end
 end
 
 local clickBindings = {
-    ["CTRL-SHIFT-F"] = clickBinding("FrameLimit", toggleFrameLimit),
+    ["CTRL-SHIFT-F"] = clickBinding("FrameLimit", function() releaseFrameLimit(false) end),
     ["CTRL-SHIFT-F7"] = clickBinding("OpenEditor", openEditor),
     ["CTRL-SHIFT-F8"] = clickBinding("OpenChat", Chat.open),
     ["CTRL-SHIFT-M"] = clickBinding("FullscreenChat", function() Chat.setFullscreen(true) end),
@@ -1061,15 +1068,26 @@ local function installBindings()
     SetOverrideBinding(events, false, "SPACE", "JUMP")
 end
 
+-- A fight can raise these events in every frame. The first one updates the arcs at once and later ones share an
+-- update every LIVE_INTERVAL seconds, because WoW itself keeps the cooldown timers running in between.
+local LIVE_INTERVAL = .1
 local queuedRebind, queuedLive, queuedIcons, queuedTimers = false, false, false, false
+local nextLiveRefresh, delayedRefresh = 0, nil
 local function queueRefresh(rebind, updateIcon, updateCooldown)
     queuedRebind = queuedRebind or rebind
     queuedLive = queuedLive or not rebind
     queuedIcons = queuedIcons or updateIcon
     queuedTimers = queuedTimers or updateCooldown
-    if refreshQueued then return end
+    local wait = queuedRebind and 0 or math.max(0, math.min(LIVE_INTERVAL, nextLiveRefresh - GetTime()))
+    -- A rebind doesn't wait for a delayed update that is already queued.
+    if refreshQueued and (wait > 0 or not delayedRefresh) then return end
     refreshQueued = true
-    C_Timer.After(0, function()
+    local request = {}
+    delayedRefresh = wait > 0 and request or nil
+    C_Timer.After(wait, function()
+        if wait > 0 and delayedRefresh ~= request then return end
+        delayedRefresh = nil
+        nextLiveRefresh = GetTime() + LIVE_INTERVAL
         local rebindNow, liveNow, icons, timers = queuedRebind, queuedLive, queuedIcons, queuedTimers
         refreshQueued = false
         queuedRebind, queuedLive, queuedIcons, queuedTimers = false, false, false, false
@@ -1098,7 +1116,7 @@ for _, event in ipairs({
     "PLAYER_SPECIALIZATION_CHANGED", "UPDATE_CHAT_WINDOWS", "UPDATE_FLOATING_CHAT_WINDOWS",
     "ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_USABLE", "BAG_UPDATE_DELAYED",
     "SPELLS_CHANGED", "SPELL_TEXT_UPDATE", "UPDATE_BONUS_ACTIONBAR", "UPDATE_OVERRIDE_ACTIONBAR",
-    "SPELL_UPDATE_COOLDOWN", "SPELL_UPDATE_CHARGES", "SPELL_UPDATE_USABLE", "BAG_UPDATE_COOLDOWN",
+    "SPELL_UPDATE_COOLDOWN", "SPELL_UPDATE_CHARGES", "SPELL_UPDATE_USABLE", "BAG_UPDATE_COOLDOWN", "UPDATE_MACROS",
 }) do
     events:RegisterEvent(event)
 end
@@ -1106,6 +1124,7 @@ end
 events:SetScript("OnEvent", function(_, event, spellID)
     if event == "PLAYER_LOGIN" then
         loadHudPreferences()
+        releaseFrameLimit(true)
     elseif event == "PLAYER_LOGOUT" then
         if ArcSave then ArcSave.close() end
         Chat.suspend()

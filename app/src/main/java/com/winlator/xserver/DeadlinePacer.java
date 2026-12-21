@@ -82,6 +82,22 @@ public final class DeadlinePacer<T> {
         for (Entry<T> entry : matched) sink.release(entry.item);
     }
 
+    /** Makes every queued item due immediately. The pacer's own thread still releases them, in order. */
+    public void releaseAllNow() {
+        lock.lock();
+        try {
+            if (queue.isEmpty()) return;
+            List<Entry<T>> entries = new ArrayList<>(queue);
+            entries.sort(queue.comparator());
+            queue.clear();
+            long now = System.nanoTime();
+            for (Entry<T> entry : entries) queue.add(new Entry<>(entry.item, now, nextOrder++));
+            changed.signal();
+        } finally {
+            lock.unlock();
+        }
+    }
+
     public int pendingCount() {
         lock.lock();
         try {

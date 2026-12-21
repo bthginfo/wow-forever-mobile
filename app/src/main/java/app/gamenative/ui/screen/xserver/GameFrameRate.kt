@@ -30,6 +30,20 @@ internal fun preferredRefreshRate(fps: Int, supported: Collection<Float>, floor:
     } ?: candidates.first()
 }
 
+/**
+ * Frame caps worth offering on a display: those that a supported refresh rate shows evenly. For example, 40 FPS needs
+ * a 120 Hz panel and would judder on a 60 Hz one. The current cap stays selectable even if it was set elsewhere.
+ */
+internal fun frameRateChoices(supported: Collection<Float>, current: Int): List<Int> {
+    val rates = supported.filter { it.isFinite() && it >= MIN_PREFERRED_REFRESH_HZ - 1f }.ifEmpty { listOf(60f) }
+    val even = FRAME_RATE_CHOICES.filter { fps ->
+        rates.any { rate -> rate >= fps - 1f && abs(rate / fps - (rate / fps).roundToInt()) < .02f }
+    }
+    return (even + listOf(current).filter { it > 0 }).distinct().sorted()
+}
+
+private val FRAME_RATE_CHOICES = listOf(30, 40, 45, 60, 72, 90, 120)
+
 /** Refresh rates of the display modes that keep the current resolution. */
 internal fun Display.refreshRatesAtCurrentResolution(): List<Float> {
     val current = mode

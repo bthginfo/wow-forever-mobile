@@ -60,7 +60,7 @@ public class PresentExtension implements Extension {
 
     private static class PendingIdle {
         Window window; Pixmap pixmap; int serial; int idleFence;
-        long targetNs;
+        volatile long targetNs;
         int  vsyncSkips;    // vsyncs left to skip before firing (for fps < refresh)
         PendingIdle(Window w, Pixmap p, int s, int f, long t, int sk) {
             window = w; pixmap = p; serial = s; idleFence = f; targetNs = t; vsyncSkips = sk;
@@ -81,7 +81,16 @@ public class PresentExtension implements Extension {
     private static final long FIRE_EARLY_NS = 700_000L; // 0.7 ms
 
     public void setFrameRateLimit(int limit) {
-        this.frameRateLimit = Math.max(0, limit);
+        int previous = frameRateLimit;
+        int next = Math.max(0, limit);
+        frameRateLimit = next;
+        if (previous > 0 && (next == 0 || next > previous)) {
+            // Buffers are still held to the old, slower schedule. Release them so the game reaches the higher rate at
+            // once: returning from the background limit would otherwise start with a visible hitch.
+            windowTimings.clear();
+            cpuPacer.releaseAllNow();
+            for (PendingIdle p : pendingIdles.values()) p.targetNs = 0;
+        }
     }
 
     public void close() {

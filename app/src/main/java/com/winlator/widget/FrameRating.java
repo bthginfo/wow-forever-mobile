@@ -25,7 +25,7 @@ import java.util.concurrent.Executors;
 public class FrameRating extends FrameLayout implements Runnable {
     private long lastTime = 0;
     private int frameCount = 0;
-    private float lastFPS = 0;
+    private volatile float lastFPS = 0;
     private final TextView textView;
 
     // FPS reading tracking
@@ -65,7 +65,8 @@ public class FrameRating extends FrameLayout implements Runnable {
         update(SystemClock.elapsedRealtime());
     }
 
-    public void update(long time) {
+    /** Counts a frame. Safe to call from the thread that shows it, so counting needs no trip to the UI thread. */
+    public synchronized void update(long time) {
         if (lastTime == 0) lastTime = time;
         if (sessionStartTime == 0) sessionStartTime = time;
         try {
@@ -102,7 +103,8 @@ public class FrameRating extends FrameLayout implements Runnable {
                 lastReadingTime = time;
             }
 
-            post(this);
+            // A detached view would queue these forever.
+            if (isAttachedToWindow()) post(this);
             lastTime = time;
             frameCount = 0;
         }
@@ -110,12 +112,12 @@ public class FrameRating extends FrameLayout implements Runnable {
         frameCount++;
     }
 
-    public void reset() {
+    public synchronized void reset() {
         lastTime = 0;
         frameCount = 0;
         lastFPS = 0;
         lastFrameTime = 0;
-        post(() -> textView.setText(String.format(Locale.ENGLISH, "%.1f", 0f)));
+        if (isAttachedToWindow()) post(() -> textView.setText(String.format(Locale.ENGLISH, "%.1f", 0f)));
     }
 
     /** Returns the most recent measured FPS value for the active session. */

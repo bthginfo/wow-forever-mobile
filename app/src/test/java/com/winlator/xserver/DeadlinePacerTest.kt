@@ -54,6 +54,26 @@ class DeadlinePacerTest {
     }
 
     @Test
+    fun releasingAllNowKeepsTheOrderAndDoesNotWaitForTheDeadlines() {
+        val released = CopyOnWriteArrayList<String>()
+        val done = CountDownLatch(2)
+        val pacer = DeadlinePacer<String>("test") {
+            released += it
+            done.countDown()
+        }
+        val start = System.nanoTime()
+        pacer.schedule("second", start + ms(9_000))
+        pacer.schedule("first", start + ms(8_000))
+        try {
+            pacer.releaseAllNow()
+            assertTrue(done.await(2, TimeUnit.SECONDS))
+            assertEquals(listOf("first", "second"), released)
+        } finally {
+            pacer.close()
+        }
+    }
+
+    @Test
     fun theThreadBlocksInsteadOfPollingWhenNothingIsDue() {
         val pacer = DeadlinePacer<String>("test") {}
         pacer.schedule("now", System.nanoTime())

@@ -34,6 +34,21 @@ internal fun writeMobileHudPositions(preferences: SharedPreferences, positions: 
     edit.apply()
 }
 
+/** Size and opacity of the on-screen controls, relative to the defaults. */
+internal data class MobileHudStyle(val scale: Float = 1f, val opacity: Float = 1f)
+
+internal val HUD_SCALE_RANGE = .75f..1.25f
+internal val HUD_OPACITY_RANGE = .35f..1f
+
+internal fun readMobileHudStyle(preferences: SharedPreferences): MobileHudStyle = MobileHudStyle(
+    preferences.getFloat("hud_scale", 1f).takeIf { it in HUD_SCALE_RANGE } ?: 1f,
+    preferences.getFloat("hud_opacity", 1f).takeIf { it in HUD_OPACITY_RANGE } ?: 1f,
+)
+
+internal fun writeMobileHudStyle(preferences: SharedPreferences, style: MobileHudStyle) {
+    preferences.edit().putFloat("hud_scale", style.scale).putFloat("hud_opacity", style.opacity).apply()
+}
+
 // Store a point within the distance this element can travel on each axis.
 // Using its own travel range keeps the entire control within the safe area after a resize.
 internal fun Rect.mobileHudPosition(bounds: Rect, center: Offset): Offset {
