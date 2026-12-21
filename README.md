@@ -1,17 +1,17 @@
 # WoW Forever Mobile
 
-## Android downloads · .42
+## Android downloads · .43
 
 | APK | Devices |
 | --- | --- |
-| [Standard .42](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.42/WoW-Forever-Mobile-2.4.4-mobile.42-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
-| [Pixel .42](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.42/WoW-Forever-Mobile-2.4.4-mobile.42-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
+| [Standard .43](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.43/WoW-Forever-Mobile-2.4.4-mobile.43-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
+| [Pixel .43](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.43/WoW-Forever-Mobile-2.4.4-mobile.43-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
 
-**Android 10+ · ARM64** · [.42 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.42) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.42/SHA256SUMS)
+**Android 10+ · ARM64** · [.43 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.43) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.43/SHA256SUMS)
 
-**In development for .43.** Auto-run, adjustable size and opacity for the touch controls, macros and lower spell ranks on the skill arcs, a **Frame rate** menu with automatic battery saving, and controls that hide while you use a controller. The sections below already describe these features.
+**New in .43.** Auto-run, adjustable size and opacity for the touch controls, macros and lower spell ranks on the skill arcs, and a **Frame rate** menu that saves battery automatically. The touch controls hide while you use a controller. A bug that could keep a CPU core busy in the background is fixed. Update over .34–.42.
 
-**New in .42.** The APKs install with package installers that refused .41 with "APK contains no signature files". Messages from full chat reach party, raid, guild and whisper conversations, as in .41. Update over .34–.41.
+**.42** The APKs install with package installers that refused .41 with "APK contains no signature files". Messages from full chat reach party, raid, guild and whisper conversations, as in .41. Update over .34–.41.
 
 **.41** Messages from full chat reach party, raid, guild and whisper conversations again. Before, the text could disappear after **Send**.
 
@@ -190,7 +190,7 @@ Fullscreen is on by default. Open **More controls** in the game toolbar to enter
 
 ## Build from source
 
-The release tag contains the source for both .42 APKs. [Source for .42](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.42)
+The release tag contains the source for both .43 APKs. [Source for .43](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.43)
 
 Use JDK 17, Android SDK Platform 36, build-tools 35.0.0, and NDK 27.3.13750724. Point `local.properties` at your Android SDK. For a fresh checkout, build the ARM64 Wine login helper into `app/src/main/assets/wow-session-bridge.exe`. [Helper build and test instructions](tools/wow-session-bridge/README.md)
 
