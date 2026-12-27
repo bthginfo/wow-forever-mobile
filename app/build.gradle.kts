@@ -50,9 +50,11 @@ android {
     }
 
     defaultConfig {
+        // .44 started a new release line with a new signing key: .34–.43 used app.wowforever.android(.pixel) and a
+        // key that no longer exists. Keep these IDs and the key from .44 on, so later releases install as updates.
         applicationId = when {
-            edition == "pixel" -> "app.wowforever.android.pixel"
-            edition == "standard" -> "app.wowforever.android"
+            edition == "pixel" -> "app.wowforever.play.pixel"
+            edition == "standard" -> "app.wowforever.play"
             pixelVulkanTestBuild -> "app.wowforever.mobile.pixeltest"
             standaloneBuild -> "app.wowforever.mobile.standalone"
             else -> "app.wowforever.mobile.browser"
