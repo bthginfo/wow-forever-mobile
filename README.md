@@ -1,17 +1,21 @@
 # WoW Forever Mobile
 
-## Android downloads · .43
+## Android downloads · .44
 
 | APK | Devices |
 | --- | --- |
-| [Standard .43](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.43/WoW-Forever-Mobile-2.4.4-mobile.43-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
-| [Pixel .43](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.43/WoW-Forever-Mobile-2.4.4-mobile.43-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
+| [Standard .44](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.44/WoW-Forever-Mobile-2.4.4-mobile.44-Standard.apk) | Snapdragon 8 series with Adreno 7xx or 8xx, including the Galaxy S24 Ultra |
+| [Pixel .44](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.44/WoW-Forever-Mobile-2.4.4-mobile.44-Pixel.apk) | Pixel 9 and 10 families and the original Pixel Fold (2023) |
 
-**Android 10+ · ARM64** · [.43 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.43) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.43/SHA256SUMS)
+**Android 10+ · ARM64** · [.44 release](https://github.com/bthginfo/wow-forever-mobile/releases/tag/v2.4.4-mobile.44) · [SHA-256 checksums](https://github.com/bthginfo/wow-forever-mobile/releases/download/v2.4.4-mobile.44/SHA256SUMS)
 
-**New in .43.** Auto-run, adjustable size and opacity for the touch controls, macros and lower spell ranks on the skill arcs, and a **Frame rate** menu that saves battery automatically. The touch controls hide while you use a controller. A bug that could keep a CPU core busy in the background is fixed. Update over .34–.42.
+**Coming from .26–.43?** .44 installs as a separate app next to your current launcher because it uses a new signing key. Select your existing WoW folder during setup. Your skill arcs, chat size and WoW settings are stored there. Then uninstall the old app. [Move to the new release line](#move-to-the-new-release-line)
 
-**.42** The APKs install with package installers that refused .41 with "APK contains no signature files". Messages from full chat reach party, raid, guild and whisper conversations, as in .41. Update over .34–.41.
+**New in .44.** A character name typed in the touch controls' chat composer at character creation arrives as typed instead of as random letters, and the composer no longer creates the character with Enter. Names with umlauts, accents or other alphabets can't be typed there yet.
+
+**.43** Auto-run, adjustable size and opacity for the touch controls, macros and lower spell ranks on the skill arcs, and a **Frame rate** menu that saves battery automatically. The touch controls hide while you use a controller. A bug that could keep a CPU core busy in the background is fixed.
+
+**.42** The APKs install with package installers that refused .41 with "APK contains no signature files". Messages from full chat reach party, raid, guild and whisper conversations, as in .41.
 
 **.41** Messages from full chat reach party, raid, guild and whisper conversations again. Before, the text could disappear after **Send**.
 
@@ -28,8 +32,6 @@
 **.35** fixed chat messages that appeared as digits in WoW's Say line.
 
 **Since .34.** Longer battery life: the frame limiter no longer keeps a CPU core awake, the display runs at the game's 60 FPS instead of 120 Hz, and the game drops to 10 FPS while the app is in the background. The movement stick now starts anywhere in the lower-left corner and follows your thumb. Jump, Target and Interact respond on touch with haptic feedback, and you can hold Jump to swim or fly upward. .34 also includes the built-in keyboard and the fullscreen chat composer from the .32 and .33 previews.
-
-**Coming from .26–.33?** .34 and later install as a separate app next to your current launcher because they use a new signing key. Select your existing WoW folder during setup. Your skill arcs, chat size and WoW settings are stored there. [Move to the new release line](#move-to-the-new-release-line)
 
 An Android launcher and touch interface for Blizzard’s Windows ARM64 WoW Forever client. The launcher runs the client on the phone using Wine/Proton. It includes a browser-based Battle.net login, Android keyboard and clipboard controls, and a configurable in-game touch HUD.
 
@@ -76,14 +78,14 @@ The launcher downloads the matching `_forever_/Wow-ARM64.exe` from Blizzard when
 
 ### Move to the new release line
 
-.34 started a new release line with its own app IDs and signing key. Android therefore installs it next to .26–.33 instead of replacing them. Later updates in this line, such as .35, install over .34.
+.44 started a new release line with its own app IDs and signing key. Android therefore installs it next to .26–.43 instead of replacing them. Later updates in this line install over .44.
 
 1. Close the running game in the old launcher.
-2. Install the matching APK from this page and open **WoW Forever Mobile** (or **WoW Forever Mobile Pixel**). Choose your language and allow **All files access**.
+2. Install the matching APK from this page and open the newly installed **WoW Forever Mobile** (or **WoW Forever Mobile Pixel**). Choose your language and allow **All files access**.
 3. Tap **Find existing game files** and select your WoW folder, by default `/storage/emulated/0/WoW Forever/`. The folder holds `_forever_/WTF` with your WoW settings, skill arcs and chat size.
 4. Check **Region** and **Resolution** and start the game. The first start prepares the Wine runtime again. Battle.net may ask you to confirm the sign-in once because the new app counts as a new device.
 5. Move your on-screen controls again if you had changed their positions. The old launcher kept them in its own app data.
-6. Once the new app works, uninstall the old launcher in **Settings → Apps**. The older app shows version .26–.33 under **App info**. Uninstalling it leaves your WoW folder in place.
+6. Once the new app works, uninstall the old launcher in **Settings → Apps**. The older app shows a version from .26 to .43 under **App info**. Uninstalling it leaves your WoW folder in place.
 
 Keep only one launcher running while it uses the WoW folder.
 
@@ -181,7 +183,7 @@ Fullscreen is on by default. Open **More controls** in the game toolbar to enter
 
 ## Troubleshooting
 
-- **Installation failed.** Use .42 or later. If the installer still reports a parsing error, the download may be incomplete or altered. Download the APK again, ideally in Chrome or Firefox. Open it from the **Files** app instead of the browser's download list. You can compare the file with the release's SHA-256 checksums.
+- **Installation failed.** Use the current APK from this page. If the installer reports a parsing error, the download may be incomplete or altered. Download the APK again, ideally in Chrome or Firefox. Open it from the **Files** app instead of the browser's download list. You can compare the file with the release's SHA-256 checksums.
 - **Stuck on Connecting.** When the browser has handed off the session and WoW has recorded no response for about 35 seconds, open **Check connection** to view the last step or restart browser sign-in. Android devices with very long uptime can also hit a Wine timing issue. In that case, restart the phone and open the game again.
 - **Client files missing or out of date.** Check the selected **Region** and game folder, then use **Check game files** or install the offered client update. The launcher verifies client downloads against Blizzard’s manifests.
 - **Moving from version .13.** Install **WoW Forever Mobile** .15 alongside the older **WoW Forever Touch** app, grant storage access and select your existing game folder. The new app prepares its own Wine runtime on first launch.
@@ -190,7 +192,7 @@ Fullscreen is on by default. Open **More controls** in the game toolbar to enter
 
 ## Build from source
 
-The release tag contains the source for both .43 APKs. [Source for .43](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.43)
+The release tag contains the source for both .44 APKs. [Source for .44](https://github.com/bthginfo/wow-forever-mobile/tree/v2.4.4-mobile.44)
 
 Use JDK 17, Android SDK Platform 36, build-tools 35.0.0, and NDK 27.3.13750724. Point `local.properties` at your Android SDK. For a fresh checkout, build the ARM64 Wine login helper into `app/src/main/assets/wow-session-bridge.exe`. [Helper build and test instructions](tools/wow-session-bridge/README.md)
 
@@ -204,7 +206,7 @@ The APK is written to `app/build/outputs/apk/modern/release/`. The runtime downl
 
 A local release signing configuration can be provided in `app/keystores/keystore.properties`. Keep keystores and passwords outside version control. The default Gradle build uses application ID `app.wowforever.mobile.browser`.
 
-`-PforeverEdition=standard` builds `app.wowforever.android` and `-PforeverEdition=pixel` builds `app.wowforever.android.pixel`, the app IDs of the .34 release line. The older flags still reproduce the .27–.33 app IDs: `-PforeverStandalone=true -PforeverPreview=true` for Standard and `-PforeverPixelVulkanTest=true -PforeverPreview=true` for Pixel. Those builds update an installed app only with the key used for .27–.33.
+`-PforeverEdition=standard` builds `app.wowforever.play` and `-PforeverEdition=pixel` builds `app.wowforever.play.pixel`, the app IDs of the .44 release line. .34–.43 used `app.wowforever.android` and `app.wowforever.android.pixel` with a signing key that no longer exists. The older flags still reproduce the .27–.33 app IDs: `-PforeverStandalone=true -PforeverPreview=true` for Standard and `-PforeverPixelVulkanTest=true -PforeverPreview=true` for Pixel. Those builds update an installed app only with the key used for .27–.33.
 
 The Pixel edition needs `dxvk-2.4.1-wow-powervr.wcp` in `app/src/pixelTest/assets/bundled_components/`. `tools/fetch_pixel_component.sh` extracts the copy shipped in the .31 Pixel APK and checks its digest. To build it yourself, run `bash tools/dxvk-powervr/build.sh DXVK_SOURCE LLVM_MINGW_BIN` with the pinned DXVK checkout and the LLVM-MinGW toolchain. Check that the Pixel APK contains this archive under `assets/bundled_components/`.
 
