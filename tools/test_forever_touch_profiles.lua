@@ -1493,6 +1493,68 @@ inputPacket("c" .. messagePacket("Hallo Welt"):sub(2))
 assert(#delivered == 6 and delivered[6].text == "Hallo Welt" and delivered[6].kind == "SAY",
     "Say goes out with the launcher's Enter")
 
+-- ASCII text is typed as it is and ends with another Ctrl+Shift+U instead of Enter. Where the add-on isn't running,
+-- such as the character name at character creation, WoW's own field then receives the name and no Enter.
+local function pressTransferKey(box)
+    hardwareEvent = true
+    box.scripts.OnKeyDown(box, "U")
+    hardwareEvent = false
+end
+local function inputText(message)
+    click("NativeChatTransfer")
+    assert(bridge:IsShown() and bridge:HasFocus())
+    typeInto(bridge, message)
+    nextFrame()
+    pressTransferKey(bridge)
+end
+inputText("Hello from the phone!")
+assert(#delivered == 7 and delivered[7].text == "Hello from the phone!" and delivered[7].kind == "SAY",
+    "typed text goes out with the closing Ctrl+Shift+U")
+assert(not bridge:IsShown() and not bridge:HasFocus())
+click("NativeChatTransfer")
+pressTransferKey(bridge)
+assert(#delivered == 7 and bridge:HasFocus(), "the opening Ctrl+Shift+U ends nothing")
+typeInto(bridge, "Up")
+IsControlKeyDown = function() return false end
+pressTransferKey(bridge)
+assert(#delivered == 7 and bridge:HasFocus(), "an uppercase U belongs to the text")
+IsControlKeyDown = function() return true end
+pressTransferKey(bridge)
+assert(#delivered == 8 and delivered[8].text == "Up" and not bridge:IsShown())
+click("ChatTabWHISPER")
+click("ChatContact1")
+inputText("See you | soon")
+assert(#delivered == 9 and delivered[9].text == "See you | soon" and delivered[9].kind == "WHISPER"
+    and delivered[9].target == "Aria-Sun", "typed whispers keep their text when WoW draws a frame first")
+-- A hardware keyboard's Enter sends typed text too.
+click("NativeChatTransfer")
+typeInto(bridge, "Typed on a keyboard")
+pressEnter(sendingBox, bridge)
+assert(#delivered == 10 and delivered[10].text == "Typed on a keyboard" and not bridge:IsShown())
+-- A focused chat editor hands typed text to the transport as well.
+ChatFrame_OpenChat()
+nextFrame()
+pressTransferKey(sendingBox)
+assert(bridge:HasFocus(), "Ctrl+Shift+U in a focused chat editor opens the transport")
+sendingBox:ClearFocus()
+typeInto(bridge, "From the editor")
+pressTransferKey(bridge)
+assert(#delivered == 11 and delivered[11].text == "From the editor" and delivered[11].kind == "WHISPER")
+-- A focused text field gets typed text and keeps focus. Nothing goes to chat.
+mailTo:SetText("")
+mailTo:SetFocus()
+keyboardFocus = mailTo
+for _, tick in ipairs(focusTicks) do tick() end
+pressTransferKey(mailTo)
+assert(bridge:HasFocus())
+mailTo:ClearFocus()
+typeInto(bridge, "Jaina")
+pressTransferKey(bridge)
+assert(mailTo:GetText() == "Jaina" and mailTo:HasFocus() and #delivered == 11 and not bridge:IsShown(),
+    "the recipient field gets typed text")
+mailTo:ClearFocus()
+keyboardFocus = nil
+
 IsControlKeyDown, IsShiftKeyDown = nil, nil
 C_Timer.NewTicker, GetCurrentKeyBoardFocus = nil, nil
 IsInGuild = function() return false end

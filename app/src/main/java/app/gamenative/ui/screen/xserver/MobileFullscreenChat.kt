@@ -62,15 +62,29 @@ private val chatInk = Color(0xFFF0F5FF)
 private val chatHint = Color(0xFFABB9D0)
 private val chatAccent = Color(0xFF8EB4FF)
 
-/** Transfer UTF-8 through the guest's existing ASCII keyboard transport. */
-internal fun fullscreenChatMessagePacket(draft: String): String? {
+/** The message that the composer sends for a draft, with line breaks as spaces, or null if it can't be sent. */
+internal fun fullscreenChatMessage(draft: String): String? {
     if (draft.length > CHAT_MESSAGE_BYTES) return null
     val message = buildString(draft.length) {
         draft.forEach { append(if (it.isISOControl()) ' ' else it) }
     }
-    if (message.isBlank()) return null
-    val bytes = message.encodeToByteArray()
-    if (bytes.size > CHAT_MESSAGE_BYTES) return null
+    if (message.isBlank() || message.encodeToByteArray().size > CHAT_MESSAGE_BYTES) return null
+    return message
+}
+
+/**
+ * The message as the keyboard types it, if it can be typed as it is. Such text also reaches WoW's own text fields
+ * where the add-on isn't running, such as the character name at character creation. Text that starts like a packet
+ * is sent as one, so the add-on can't mistake it for a packet.
+ */
+internal fun typedChatText(message: String): String? =
+    message.takeIf { text ->
+        text.all { it in ' '..'~' } && !(text.length > 1 && text[0] in "mch" && text[1].isDigit())
+    }
+
+/** Transfer UTF-8 through the guest's existing ASCII keyboard transport. */
+internal fun fullscreenChatMessagePacket(draft: String): String? {
+    val bytes = fullscreenChatMessage(draft)?.encodeToByteArray() ?: return null
     val digits = "0123456789abcdef"
     return buildString(4 + bytes.size * 2) {
         append('m').append(bytes.size.toString().padStart(3, '0'))
@@ -122,8 +136,8 @@ internal fun MobileFullscreenChatInput(
 ) {
     var draft by remember { mutableStateOf(TextFieldValue()) }
     var focused by remember { mutableStateOf(false) }
-    val packet = remember(draft.text) { fullscreenChatMessagePacket(draft.text) }
-    val tooLong = packet == null && draft.text.isNotBlank()
+    val message = remember(draft.text) { fullscreenChatMessage(draft.text) }
+    val tooLong = message == null && draft.text.isNotBlank()
     val focusRequester = remember { FocusRequester() }
     val fieldTouches = remember { MutableInteractionSource() }
     val blockIme = remember { PlatformTextInputInterceptor { _, _ -> awaitCancellation() } }
@@ -138,7 +152,7 @@ internal fun MobileFullscreenChatInput(
     DisposableEffect(Unit) { onDispose { updateFocus(false) } }
 
     fun submit() {
-        val pending = fullscreenChatMessagePacket(draft.text) ?: return
+        val pending = fullscreenChatMessage(draft.text) ?: return
         if (onSend(pending)) draft = TextFieldValue()
     }
 
@@ -199,7 +213,7 @@ internal fun MobileFullscreenChatInput(
                     )
                 }
                 if (!keyboardVisible) {
-                    IconButton(onClick = ::submit, enabled = packet != null, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = ::submit, enabled = message != null, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Filled.Send, stringResource(R.string.mobile_chat_send), tint = chatAccent)
                     }
                 }

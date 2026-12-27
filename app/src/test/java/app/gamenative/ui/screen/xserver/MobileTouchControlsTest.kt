@@ -354,15 +354,45 @@ class MobileTouchControlsTest {
         controls.showChatKeyboard(true)
         assertTrue(controls.chatKeyboardVisible)
         var packet: String? = null
-        assertTrue(controls.transferChat("m00161") { packet = it })
-        assertEquals("c00161", packet)
+        assertTrue(controls.transferChat("Grüße") { packet = it })
+        assertEquals("c007" + "Grüße".encodeToByteArray().joinToString("") { "%02x".format(it) }, packet)
+        verify(exactly = 1) { game.injectKeyPress(XKeycode.KEY_U, 0, false) }
         verify(exactly = 1) { game.injectKeyPress(XKeycode.KEY_ENTER, 0, false) }
-        controls.transferChat("h0410") {}
-        verify(exactly = 1) { game.injectKeyPress(XKeycode.KEY_ENTER, 0, false) }
+        assertFalse(controls.transferLayout(410) { error("the compact chat has no layout") })
 
         controls.closeChat()
         assertFalse(controls.chatKeyboardVisible)
-        assertFalse(controls.transferChat("m00161") { error("closed chat must not send") })
+        assertFalse(controls.transferChat("Hi") { error("closed chat must not send") })
+    }
+
+    @Test
+    fun asciiChatIsTypedAsItIsAndEndsWithoutEnter() {
+        val controls = MobileTouchControls(8f)
+        val game = mockk<XServer>(relaxed = true)
+        controls.attach(game, mockk<TouchpadView>(relaxed = true))
+        controls.togglePlaying()
+        controls.setChatActive(true)
+        val typed = mutableListOf<String>()
+        assertTrue(controls.transferChat("Thrall") { typed += it })
+        assertEquals(listOf("Thrall"), typed)
+        // Ctrl+Shift+U before and after the text, and no Enter that would create a character at character creation.
+        verifyOrder {
+            game.injectKeyPress(XKeycode.KEY_CTRL_L, 0, false)
+            game.injectKeyPress(XKeycode.KEY_U, 0, false)
+            game.injectKeyPress(XKeycode.KEY_CTRL_L, 0, false)
+            game.injectKeyPress(XKeycode.KEY_U, 0, false)
+        }
+        verify(exactly = 2) { game.injectKeyPress(XKeycode.KEY_U, 0, false) }
+        verify(exactly = 0) { game.injectKeyPress(XKeycode.KEY_ENTER, 0, false) }
+
+        controls.closeChat()
+        controls.showChatFullscreen(true)
+        typed.clear()
+        assertTrue(controls.transferLayout(410) { typed += it })
+        assertTrue(controls.transferChat("m123 looks like a packet") { typed += it })
+        assertEquals("h0410", typed[0])
+        assertTrue(typed[1].startsWith("m024"))
+        verify(exactly = 1) { game.injectKeyPress(XKeycode.KEY_ENTER, 0, false) }
     }
 
     private fun keysAt(x: Float, y: Float): Set<XKeycode> {
