@@ -23,6 +23,19 @@ class MobileFullscreenChatTest {
         assertNull(fullscreenChatMessagePacket("ü".repeat(128)))
     }
 
+    @Test fun `ASCII messages are typed as they are, other text as a packet`() {
+        assertEquals("Thrall", typedChatText("Thrall"))
+        assertEquals("/w Aria hi! ~(^_^)~ | {x}", typedChatText("/w Aria hi! ~(^_^)~ | {x}"))
+        assertNull(typedChatText("Grüße"))
+        assertNull(typedChatText("Joël"))
+        assertNull(typedChatText("h0410"))
+        assertNull(typedChatText("m005 is a packet"))
+        assertNull(typedChatText("c1"))
+        assertEquals("m", typedChatText("m"))
+        assertEquals("cool", typedChatText("cool"))
+        assertEquals("Line one line two", fullscreenChatMessage("Line one\nline two"))
+    }
+
     @Test fun `app keys replace the selection and keep pasted text on one line`() {
         val draft = TextFieldValue("/g alles!", TextRange(8, 3))
         val edited = insertChatText(draft, "Grüße\nzusammen")

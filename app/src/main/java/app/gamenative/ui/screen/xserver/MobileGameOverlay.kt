@@ -222,7 +222,7 @@ internal fun BoxScope.MobileGameOverlay(
         val gameHeight = bounds?.height()?.takeIf { it > 0f } ?: viewport.height.toFloat()
         val gameTop = bounds?.top ?: 0f
         val bottom = ((composerTop - overlayTop - gameTop) / gameHeight * 1000f).roundToInt().coerceIn(0, 1000)
-        if (bottom != lastChatHeight && controls.transferChat("h" + bottom.toString().padStart(4, '0'), receiver::typeText)) {
+        if (bottom != lastChatHeight && controls.transferLayout(bottom, receiver::typeText)) {
             lastChatHeight = bottom
         }
     }
@@ -251,7 +251,7 @@ internal fun BoxScope.MobileGameOverlay(
                     onKeyboardVisibility = controls::showChatKeyboard,
                     clipboardText = receiver::clipboardText,
                     onFocusChanged = controls::focusChatComposer,
-                    onSend = { packet -> controls.transferChat(packet, receiver::typeText) },
+                    onSend = { message -> controls.transferChat(message, receiver::typeText) },
                     onClose = { if (chatFullscreen) controls.showChatFullscreen(false) else controls.closeChat() },
                 )
             }

@@ -180,13 +180,32 @@ internal class MobileTouchControls(private val touchSlop: Float) {
         guestKeyboardVisible = visible
     }
 
-    fun transferChat(packet: String, type: (String) -> Unit): Boolean {
-        if (!playing || (!chatFullscreen && !chatting) || server == null) return false
+    /** Tells the add-on where the full chat's composer begins, in thousandths of the game's height from the top. */
+    fun transferLayout(bottom: Int, type: (String) -> Unit): Boolean {
+        if (!playing || !chatFullscreen || server == null) return false
         tap(XKeycode.KEY_U, modified = true)
-        type(if (chatting && packet.startsWith('m')) "c" + packet.drop(1) else packet)
-        // The add-on only places a message. A real Enter sends it, which Say, Yell and channels require, and goes
-        // to a WoW text field such as a mail recipient when one has focus.
-        if (packet.startsWith('m')) tap(XKeycode.KEY_ENTER)
+        type("h" + bottom.coerceIn(0, 1000).toString().padStart(4, '0'))
+        return true
+    }
+
+    fun transferChat(message: String, type: (String) -> Unit): Boolean {
+        if (!playing || (!chatFullscreen && !chatting) || server == null) return false
+        val typed = typedChatText(message)
+        if (typed != null) {
+            // Typed text reaches WoW's own text fields too, such as the character name at character creation,
+            // where the add-on isn't running. Another Ctrl+Shift+U ends it instead of Enter, which would create the
+            // character there. In the world the add-on sends the message from that key press.
+            tap(XKeycode.KEY_U, modified = true)
+            type(typed)
+            tap(XKeycode.KEY_U, modified = true)
+            return true
+        }
+        val packet = fullscreenChatMessagePacket(message) ?: return false
+        tap(XKeycode.KEY_U, modified = true)
+        type(if (chatting) "c" + packet.drop(1) else packet)
+        // The add-on only places a packet's message. A real Enter sends it, which Say, Yell and channels require,
+        // and goes to a WoW text field such as a mail recipient when one has focus.
+        tap(XKeycode.KEY_ENTER)
         return true
     }
 
